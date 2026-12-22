@@ -33,6 +33,9 @@ import { SLP_PORT, SlpBrowser, describeUacn, slpDiscover } from './driver/acn/sl
 import { FakeAdtq } from './driver/fake/fake-adtq.js';
 import { AD8C_MODEL, isAd8c } from './driver/ad8c/properties.js';
 import { Ad8cMonitoringAdapter } from './driver/ad8c/monitor.js';
+import { AdxrMonitoringAdapter } from './driver/adxr/monitor.js';
+import { adxrDefaults, isAdxrAdvert } from './driver/adxr/properties.js';
+import { FakeGateway, FakePlainDevice } from './driver/fake/fake-plain-device.js';
 import { isIpv4, parseAddressList } from './driver/netutil.js';
 
 export const PRODUCT = 'plugin:shure-adtq/adtq';
@@ -40,17 +43,20 @@ export const PRODUCT = 'plugin:shure-adtq/adtq';
 export const PRODUCT_ADTD = 'plugin:shure-adtq/adtd';
 /** The AD8C antenna combiner: one card for the unit. */
 export const PRODUCT_AD8C = 'plugin:shure-adtq/ad8c';
+/** The ADXR in-ear receiver, reached through an AD610 access point: one card for the pack. */
+export const PRODUCT_ADXR = 'plugin:shure-adtq/adxr';
 /**
  * The product a unit is announced as: from its SLP reply (the device class it declares, then the
  * model in `acn-fctn`), or from the model name alone.
  */
 export const productFor = (unit) => {
   const reply = typeof unit === 'string' || unit == null ? { fctn: unit } : unit;
+  if (isAdxrAdvert(reply)) return PRODUCT_ADXR;
   if (isAd8c(reply)) return PRODUCT_AD8C;
   return channelsFor(reply.fctn) === MODELS.ADTD ? PRODUCT_ADTD : PRODUCT;
 };
 /** The channel count of a product; anything not recognised is the four-channel ADTQ. */
-export const channelsOfProduct = (product) => (product === PRODUCT_AD8C ? 1 : product === PRODUCT_ADTD ? MODELS.ADTD : MODELS.ADTQ);
+export const channelsOfProduct = (product) => (product === PRODUCT_AD8C || product === PRODUCT_ADXR ? 1 : product === PRODUCT_ADTD ? MODELS.ADTD : MODELS.ADTQ);
 export const TX_POWER_KEY = 'x.shure-adtq.txPowerMode';
 export const AF_DOTS_KEY = 'x.shure-adtq.afDots';
 /** The unit as a whole: model, serial, band, uptime, Device ID, fan mode, locks. */
@@ -74,6 +80,9 @@ const DEVICE_PROPERTIES = new Set(['deviceName', 'fanMode', 'powerLock', 'panelL
 export const NET_ID_PREFIX = 'net:';
 export const SIM_DEVICE_ID = 'sim:adtq';
 export const SIM_AD8C_ID = 'sim:ad8c';
+export const SIM_ADXR_ID = 'sim:adxr';
+/** A discovered receiver's id: its component id, which outlives the access point it is on. */
+export const ADXR_ID_PREFIX = 'adxr:';
 
 // every setting is pushed by the unit as an EVENT when it changes, so the refresh is a safety
 // net, not the way changes arrive
@@ -162,10 +171,50 @@ async function ensureCombinerSimulator() {
   return combinerSimulatorStarting;
 }
 
+// a simulated AD610 with one ADXR on it, so the receiver card can be tried with no hardware
+let gatewaySimulator = null;
+let gatewaySimulatorStarting = null;
+
+/** The running AD610 fake (with `.pack`, its ADXR); null until simulation is on. */
+export function getGatewaySimulator() {
+  return gatewaySimulator;
+}
+
+async function ensureGatewaySimulator() {
+  if (gatewaySimulator) return gatewaySimulator;
+  gatewaySimulatorStarting ??= (async () => {
+    const gateway = new FakeGateway({ uacn: 'AD610 (simulated)' });
+    await gateway.listen();
+    const pack = new FakePlainDevice({ fctn: 'ADXR', uacn: 'ADXR G57', props: adxrDefaults({ deviceId: 'Sim pack', channelName: 'Mix 1' }) });
+    await gateway.addPortable(pack);
+    // the pack's RF and audio move a little, as a live one's would
+    const i16 = (n) => { const b = Buffer.alloc(2); b.writeInt16BE(n, 0); return b; };
+    const i32 = (n) => { const b = Buffer.alloc(4); b.writeInt32BE(n, 0); return b; };
+    const timer = setInterval(() => {
+      const t = Date.now() / 900;
+      pack.setRaw(0x02000812, i16(-650 + Math.round(Math.sin(t) * 60)));
+      pack.setRaw(0x02000813, i16(-700 + Math.round(Math.cos(t) * 60)));
+      pack.setRaw(0x02000117, i32(-30 + Math.round(Math.sin(t * 2) * 12)));
+      pack.setRaw(0x02000119, i32(-32 + Math.round(Math.cos(t * 2) * 12)));
+    }, 250);
+    timer.unref?.();
+    gateway.pack = pack;
+    gateway.meterTimer = timer;
+    log('info', `simulated AD610 listening on 127.0.0.1 (SLP ${gateway.slpPort}, control ${gateway.controlPort}); ADXR on ${pack.controlPort}`);
+    gatewaySimulator = gateway;
+    return gateway;
+  })().finally(() => {
+    gatewaySimulatorStarting = null;
+  });
+  return gatewaySimulatorStarting;
+}
+
 async function stopSimulator() {
-  const fakes = [simulator, combinerSimulator];
+  const fakes = [simulator, combinerSimulator, gatewaySimulator];
   simulator = null;
   combinerSimulator = null;
+  if (gatewaySimulator?.meterTimer) clearInterval(gatewaySimulator.meterTimer);
+  gatewaySimulator = null;
   for (const fake of fakes) if (fake) await fake.stop();
 }
 
@@ -186,8 +235,10 @@ let lastDiscoverAt = 0;
 
 // the ADTQ and the two-channel ADTD speak the same map
 const isAdtq = (reply) => /^adt[qd]$/i.test(reply.fctn ?? '');
-// every unit this plugin serves: the transmitters and the AD8C combiner
+// every rack this plugin serves: the transmitters and the AD8C combiner
 const isOurs = (reply) => isAdtq(reply) || isAd8c(reply);
+// what the browse keeps: the racks, and the ADXR receivers the access points advertise
+const isListed = (reply) => isOurs(reply) || isAdxrAdvert(reply);
 
 function ensureBrowser(pluginConfig) {
   const targets = parseAddressList(pluginConfig?.addresses);
@@ -197,7 +248,7 @@ function ensureBrowser(pluginConfig) {
       multicast: env('SB_ADTQ_NO_MULTICAST') !== '1',
       port: envSlpPort(),
       log,
-      filter: isOurs,
+      filter: isListed,
     });
     browser.on('found', (r) => log('info', `found ${r.fctn} "${r.uacn}" at ${r.ip}:${r.port} (${r.cidText})`));
     browser.on('lost', (r) => log('info', `lost ${r.fctn} "${r.uacn}" at ${r.ip}`));
@@ -253,6 +304,30 @@ export function discoveredRacks(replies) {
 }
 
 /**
+ * An ADXR as discovery offers it: named by its component id, which stays with the pack when it
+ * roams to another access point; the access point's address and the pack's port go in its
+ * configuration. The portables share the access point's address, so none of them claims it as
+ * its transport host.
+ */
+export const discoveredReceiver = (reply) => ({
+  id: `${ADXR_ID_PREFIX}${reply.cid.toString('hex')}`,
+  name: `${describeUacn(reply.uacn).label ?? 'ADXR'} (via ${reply.ip})`,
+  product: PRODUCT_ADXR,
+  transport: { kind: 'network', port: reply.port },
+  config: { host: reply.ip, cid: reply.cidText },
+});
+
+/** One row per receiver heard, by component id. */
+export function discoveredReceivers(replies) {
+  const byCid = new Map();
+  for (const reply of replies) {
+    if (!isAdxrAdvert(reply) || !isIpv4(reply.ip) || !reply.cid) continue;
+    byCid.set(reply.cid.toString('hex'), reply);
+  }
+  return [...byCid.values()].map(discoveredReceiver);
+}
+
+/**
  * What the SLP browse has heard from lately. Returns at once: the browse runs
  * in the background at its own cadence, and this is polled once a second.
  */
@@ -269,13 +344,22 @@ export async function discoverDevices(pluginConfig = {}) {
       transport: { kind: 'simulated', port: combiner.controlPort },
       config: { host: '127.0.0.1', slpPort: combiner.slpPort, simulated: true },
     });
+    const gateway = await ensureGatewaySimulator();
+    found.push({
+      id: SIM_ADXR_ID,
+      name: 'ADXR "Sim pack" (simulated)',
+      product: PRODUCT_ADXR,
+      transport: { kind: 'simulated', port: gateway.pack.controlPort },
+      config: { host: '127.0.0.1', cid: gateway.pack.id, slpPort: gateway.slpPort, simulated: true },
+    });
   } else if (simulator) {
     await stopSimulator();
   }
   if (env('SB_ADTQ_NO_DISCOVERY') === '1') return found;
   const b = ensureBrowser(pluginConfig);
   armIdleCheck();
-  return found.concat(discoveredRacks(b.devices()));
+  const heard = b.devices();
+  return found.concat(discoveredRacks(heard), discoveredReceivers(heard));
 }
 
 /** Stops the background browse and the simulator (for tests and shutdown). */
@@ -993,7 +1077,69 @@ function createCombinerAdapter(device, pluginConfig = {}) {
   return adapter;
 }
 
+/** The receiver's component id: from its configuration, else from the `adxr:<id>` discovery id. */
+export function receiverCid(device) {
+  const configured = String(device?.config?.cid ?? '').replace(/[^0-9a-f]/gi, '').toLowerCase();
+  if (configured.length === 32) return configured;
+  const id = typeof device?.id === 'string' ? device.id : '';
+  if (id.startsWith(ADXR_ID_PREFIX) && /^[0-9a-f]{32}$/.test(id.slice(ADXR_ID_PREFIX.length))) return id.slice(ADXR_ID_PREFIX.length);
+  return null;
+}
+
+/** Where the browse last heard a receiver, waiting a little for a browse that is only starting. */
+async function receiverRoute(cidHex, pluginConfig) {
+  const b = ensureBrowser(pluginConfig);
+  for (let i = 0; i < 30; i += 1) {
+    const hit = b.lookupCid(cidHex, 60_000);
+    if (hit) return hit;
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+  return null;
+}
+
+function createReceiverAdapter(device, pluginConfig = {}) {
+  const simulated = device?.id === SIM_ADXR_ID || device?.config?.simulated === true;
+  let host = '127.0.0.1';
+  let hostError = null;
+  if (!simulated) {
+    const configured = String(device?.config?.host ?? '').trim();
+    if (!configured) hostError = new Error('an ADXR needs the address of its access point (the "IP address" field); discovery fills it in');
+    else if (!isIpv4(configured)) hostError = new Error(`"${configured}" is not an IPv4 address; the access point is addressed by IP`);
+    else host = configured;
+  }
+  const poll = Number(pluginConfig.pollIntervalMs);
+  const meter = Number(pluginConfig.meterIntervalMs);
+  const adapter = new AdxrMonitoringAdapter(device, {
+    host,
+    hostError,
+    port: Number.isInteger(device?.transport?.port) ? device.transport.port : null,
+    cid: receiverCid(device),
+    slpPort: Number.isInteger(device?.config?.slpPort) ? device.config.slpPort : envSlpPort(),
+    simulated,
+    session: simulated ? SIMULATED_SESSION : {},
+    multicast: !simulated && env('SB_ADTQ_NO_MULTICAST') !== '1',
+    lookup: simulated ? null : (cid) => receiverRoute(cid, pluginConfig),
+    pollIntervalMs: isNum(poll) ? clamp(poll, MIN_POLL_MS, MAX_POLL_MS) : DEFAULT_POLL_MS,
+    meterIntervalMs: isNum(meter) ? clamp(meter, MIN_METER_MS, MAX_METER_MS) : DEFAULT_METER_MS,
+    alerts: alertSettings(pluginConfig),
+    log: (level, message) => log(level, `[${device?.id ?? 'adxr'}] ${message}`),
+  });
+  if (simulated) {
+    // the simulator starts on demand, and the pack's port is only known then
+    const openUnit = adapter.openUnit.bind(adapter);
+    adapter.openUnit = async () => {
+      const gateway = await ensureGatewaySimulator();
+      adapter.slpPort = gateway.slpPort;
+      adapter.port = gateway.pack.controlPort;
+      adapter.cid = gateway.pack.id;
+      return openUnit();
+    };
+  }
+  return adapter;
+}
+
 export function createMonitoringAdapter(device, pluginConfig) {
+  if (device?.product === PRODUCT_ADXR) return createReceiverAdapter(device, pluginConfig);
   if (device?.product === PRODUCT_AD8C) return createCombinerAdapter(device, pluginConfig);
   return new AdtqMonitoringAdapter(device, pluginConfig);
 }

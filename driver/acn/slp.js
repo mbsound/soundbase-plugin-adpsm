@@ -138,6 +138,24 @@ export function parseSlpReply(pkt) {
   };
 }
 
+/**
+ * Every record in a reply. An access point answers for itself and for each portable it
+ * proxies, in one datagram, each record with its own component id and session endpoint (the
+ * access point's address, a port of its own). A device answers with one record.
+ */
+export function parseSlpReplies(pkt) {
+  const text = Buffer.from(pkt).toString('latin1');
+  const parts = text.split(/(?=\(cid=)/i);
+  if (parts.length < 3) {
+    const one = parseSlpReply(pkt);
+    return one ? [one] : [];
+  }
+  return parts
+    .filter((part) => /^\(cid=/i.test(part))
+    .map((part) => parseSlpReply(Buffer.from(part, 'latin1')))
+    .filter(Boolean);
+}
+
 // A Shure band code: `A`, `B`, `G57`, `K54`, `G50`, `G10`, `J50A`, `G57+`.
 const BAND = /^[A-Z](\d{1,2}[A-Z+]?)?$/;
 
@@ -163,12 +181,27 @@ export function describeUacn(uacn) {
 }
 
 /** A device's reply: `(cid=…),(acn-fctn=…),…` framed as an SLP SrvRply. */
-export function buildDeviceAdvert({ cid, fctn, uacn, ip, port, dcid = '05B2AB78-FD5A-11E3-B473-0015C5F3F612', extVersion = 1 }) {
-  const attrs =
-    `(cid=${cidToString(cid)}),(acn-fctn=${fctn}),(acn-uacn=${uacn}),(acn-services=esta.dmp),` +
-    `(csl-esta.dmp=esta.sdt/${ip}:${port};esta.dmp/cd:${dcid}),` +
-    `(device-description=$:tftp://${ip}/$.ddl),` +
-    `(csl-esta.dmp.values=version:1_interfaceId:1_extVersion:${extVersion})`;
+export const DEFAULT_DCID = '05B2AB78-FD5A-11E3-B473-0015C5F3F612';
+
+const recordAttrs = ({ cid, fctn, uacn, ip, port, dcid = DEFAULT_DCID, extVersion = 1 }) =>
+  `(cid=${cidToString(cid)}),(acn-fctn=${fctn}),(acn-uacn=${uacn}),(acn-services=esta.dmp),` +
+  `(csl-esta.dmp=esta.sdt/${ip}:${port};esta.dmp/cd:${dcid}),` +
+  `(device-description=$:tftp://${ip}/$.ddl),` +
+  `(csl-esta.dmp.values=version:1_interfaceId:1_extVersion:${extVersion})`;
+
+/**
+ * An access point's reply: its own record first, then one per portable it proxies, all in one
+ * datagram (the inverse of `parseSlpReplies`).
+ */
+export function buildGatewayAdvert(records) {
+  return frameAdvert(records.map(recordAttrs).join(','));
+}
+
+export function buildDeviceAdvert(record) {
+  return frameAdvert(recordAttrs(record));
+}
+
+function frameAdvert(attrs) {
   const ab = Buffer.from(attrs, 'latin1');
   const body = Buffer.concat([
     Buffer.from([0, 0, 0, 0, 0, 0, 1]),
@@ -307,10 +340,10 @@ export async function slpDiscover({
     const timer = setTimeout(finish, timeoutMs);
     for (const s of set.socks) {
       s.on('message', (msg, rinfo) => {
-        const reply = parseSlpReply(msg);
-        if (!reply) return;
-        const key = reply.cidText ?? `${reply.ip}:${reply.port}`;
-        if (!found.has(key)) found.set(key, { ...reply, from: rinfo.address });
+        for (const reply of parseSlpReplies(msg)) {
+          const key = reply.cidText ?? `${reply.ip}:${reply.port}`;
+          if (!found.has(key)) found.set(key, { ...reply, from: rinfo.address });
+        }
         // every direct target has answered: no need to wait out the timer
         if (
           stopWhenTargetsAnswer &&
@@ -423,8 +456,10 @@ export class SlpBrowser extends EventEmitter {
   }
 
   onMessage(msg, rinfo) {
-    const reply = parseSlpReply(msg);
-    if (!reply) return;
+    for (const reply of parseSlpReplies(msg)) this.record(reply, rinfo);
+  }
+
+  record(reply, rinfo) {
     if (!this.filter(reply)) {
       // not one of ours to list, but worth knowing where it answers: a pack linked to a
       // transmitter is looked up here by its ID

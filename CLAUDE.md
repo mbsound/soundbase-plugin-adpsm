@@ -30,12 +30,15 @@ driver/
   acn/pdu.js            ACN root/SDT/DMP codec; JOIN, wrappers, client blocks, DmpDecoder
   acn/slp.js            SLP request + controller advert + reply parser; SlpBrowser
   acn/session.js        AcnSession: the prologue, acks, NAK retransmit, request/reply
+  acn/plain-session.js  PlainSession: the same SDT side with standard DMP (protocol 2) in the clear, for a pack behind an AD610
   adtq/properties.js    the address map and value codecs
   adtq/device.js        AdtqDevice: discover, connect, typed reads/writes with read-back
   adtq/rack-recovery.js reopening a saved rack after an outage; the one place that touches shell internals
-  adtq/packs.js, receiver-battery.js, receiver-reports.js, linked-batteries.js   linked packs and their batteries
+  adtq/packs.js, receiver-battery.js, receiver-reports.js, linked-batteries.js, receiver-registry.js   linked packs and their batteries
+  adxr/properties.js, device.js, monitor.js   the ADXR in-ear receiver: map, driver, adapter (one card per pack, through its AD610)
   ad8c/properties.js, device.js, monitor.js   the AD8C antenna combiner: map, driver, adapter (one card per unit)
   fake/fake-adtq.js     FakeAdtq: the same wire, no hardware; also the in-app simulator (an ADTQ and an AD8C)
+  fake/fake-plain-device.js   FakePlainDevice and FakeGateway: a plain-DMP device, and an AD610 advertising its portables (the simulated ADXR)
 __tests__/              pinned vectors, driver vs fake, adapter via shell
 scripts/adtq.mjs        the command-line tool for a real unit
 docs/adtq-protocol.md   the wire, in full
@@ -83,8 +86,14 @@ docs/adtq-properties.md the property map
   honest milliwatt mapping. Do not invent one.
 - **Only what is in the property map goes on the card.** `docs/adtq-properties.md`
   lists every address; to expose another, add it there and to `CHANNEL_PROPS`.
-- **Device ids are stable:** `net:<ip>` for real units, `sim:adtq` for the
-  simulator. They are stored in users' projects.
+- **Device ids are stable:** `net:<ip>` for real units, `adxr:<component id>`
+  for a receiver (it roams between access points), `sim:adtq`, `sim:ad8c` and
+  `sim:adxr` for the simulator. They are stored in users' projects.
+- **A pack speaks standard DMP, not 0x102.** Everything reached through an
+  AD610 uses `PlainSession`: plaintext protocol 2, the pack's own declaration
+  answered on its channel, a LEAVING that names its channel and our member
+  number. The rack session's fixed example leave makes an access point keep
+  the slot for minutes.
 - **Do not bump the `template` block** in `soundbase-plugin.json`.
 - **The layout lists nodes in card order.** SoundBase places channel nodes by
   type: meters, then the first four `value`/`indicator` nodes as cells, the

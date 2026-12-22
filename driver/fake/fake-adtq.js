@@ -48,6 +48,8 @@ import { ADDR as ALERT_ADDR, FAULTS, LINK_SLOTS, OBJ as ALERT_OBJ, PACK } from '
 import { NETWORK_PROPS, NETWORK_PROP_BY_ADDR, decodeNetwork, encodeNetwork, networkValueError } from '../adtq/network.js';
 import {
   isTunableKhz, mixesInPreset, mixesPerCarrier, CHANNEL_COUNT, DEV, DEVICE_NAME_PATTERN, GAIN_MAX_DB, GAIN_MIN_DB, OBJ, decodeModeList, encodeModeList, encodePowerTable, TONE_FREQUENCIES_HZ, TONE_LEVELS_DB, TONE_OFF_DB, chanAddr, channelsFor, decodeString, encodeString, splitAddr } from '../adtq/properties.js';
+import { FakePlainDevice } from './fake-plain-device.js';
+import { adxrDefaults } from '../adxr/properties.js';
 
 const noop = () => {};
 const u8 = (n) => Buffer.from([n & 0xff]);
@@ -266,7 +268,8 @@ export class FakeAdtq extends EventEmitter {
    */
   async addPack({ channel = 1, slot = 0, name = 'Pack', bars = 4, percent = 80, minutes = 300, online = true } = {}) {
     const cid = Buffer.concat([Buffer.from([0xff, 0x2c, randomBytes(1)[0], randomBytes(1)[0]]), this.cid.subarray(4)]);
-    const pack = new FakeAdtq({ cid, fctn: 'ADXR', uacn: 'ADXR A', host: this.host });
+    // a pack speaks standard DMP in the clear, not the rack's 0x102
+    const pack = new FakePlainDevice({ cid, fctn: 'ADXR', uacn: 'ADXR A', host: this.host, props: adxrDefaults({ linkCid: this.cid.toString('hex') }) });
     await pack.listen();
     const setBattery = (b) => {
       if (b.bars !== undefined) pack.setRaw(PACK.BATTERY_BARS, u8(b.bars ?? 255));

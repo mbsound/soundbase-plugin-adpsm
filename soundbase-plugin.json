@@ -2,7 +2,7 @@
   "manifestVersion": 1,
   "id": "shure-adtq",
   "name": "Shure ADPSM",
-  "version": "0.4.6",
+  "version": "0.5.0",
   "license": "BUSL-1.1",
   "repository": "https://github.com/soundbase-lab/shure-adtq",
   "maintainers": [
@@ -1615,6 +1615,335 @@
           }
         ]
       }
+    },
+    {
+      "deviceTypeId": "plugin:shure-adtq/adxr",
+      "manufacturer": {
+        "id": "shure",
+        "name": "Shure"
+      },
+      "family": {
+        "id": "shure-psm",
+        "name": "PSM"
+      },
+      "model": {
+        "id": "adxr",
+        "name": "ADXR",
+        "displayName": "Shure ADXR"
+      },
+      "traits": {
+        "isReceiver": true,
+        "isIem": true,
+        "channelCount": 1
+      },
+      "capabilities": {
+        "meters": true,
+        "name": true,
+        "frequency": true,
+        "battery": true,
+        "identify": true,
+        "deviceProperties": true
+      },
+      "layout": {
+        "meterStyle": "bar",
+        "channel": [
+          {
+            "type": "meter",
+            "bind": "meters.rf1",
+            "metric": "RF_LEVEL",
+            "label": "RF A",
+            "caption": "A"
+          },
+          {
+            "type": "meter",
+            "bind": "meters.rf2",
+            "metric": "RF_LEVEL",
+            "label": "RF B",
+            "caption": "B"
+          },
+          {
+            "type": "meter",
+            "bind": "meters.af",
+            "metric": "AUDIO_LEVEL",
+            "label": "Audio left",
+            "caption": "L"
+          },
+          {
+            "type": "meter",
+            "bind": "meters.afR",
+            "metric": "AUDIO_LEVEL_RIGHT",
+            "label": "Audio right",
+            "caption": "R"
+          },
+          {
+            "type": "meter",
+            "bind": "meters.lqi",
+            "metric": "QUALITY",
+            "label": "Quality",
+            "caption": "Q"
+          },
+          {
+            "type": "battery",
+            "bind": "battery"
+          },
+          {
+            "type": "value",
+            "bind": "frequency",
+            "format": "frequency",
+            "unit": "MHz"
+          },
+          {
+            "type": "value",
+            "bind": "x.shure-adtq.adxr.showLink",
+            "label": "ShowLink",
+            "format": "text"
+          },
+          {
+            "type": "value",
+            "bind": "x.shure-adtq.adxr.mode",
+            "label": "Audio",
+            "format": "text"
+          },
+          {
+            "type": "value",
+            "bind": "x.shure-adtq.adxr.volume",
+            "label": "Volume",
+            "format": "text"
+          },
+          {
+            "type": "indicator",
+            "bind": "x.shure-adtq.adxr.rfLocked",
+            "label": "RF lock",
+            "tone": "success",
+            "region": "detail"
+          },
+          {
+            "type": "indicator",
+            "bind": "x.shure-adtq.adxr.headphones",
+            "label": "Headphones",
+            "tone": "info",
+            "region": "detail"
+          },
+          {
+            "type": "indicator",
+            "bind": "x.shure-adtq.adxr.encryption",
+            "label": "Encryption",
+            "tone": "info",
+            "region": "detail"
+          },
+          {
+            "type": "indicator",
+            "bind": "x.shure-adtq.adxr.encryptionError",
+            "label": "Encryption error",
+            "tone": "destructive",
+            "region": "detail"
+          },
+          {
+            "type": "indicator",
+            "bind": "x.shure-adtq.adxr.linkedOnline",
+            "label": "Transmitter online",
+            "tone": "success",
+            "region": "detail"
+          },
+          {
+            "type": "value",
+            "bind": "x.shure-adtq.adxr.band",
+            "label": "Band",
+            "format": "text",
+            "region": "detail"
+          },
+          {
+            "type": "value",
+            "bind": "x.shure-adtq.adxr.radioMode",
+            "label": "Transmission mode",
+            "format": "text",
+            "region": "detail"
+          },
+          {
+            "type": "value",
+            "bind": "x.shure-adtq.adxr.groupChannel",
+            "label": "Group and channel",
+            "format": "text",
+            "region": "detail"
+          },
+          {
+            "type": "value",
+            "bind": "x.shure-adtq.adxr.squelch",
+            "label": "Squelch",
+            "format": "text",
+            "region": "detail"
+          },
+          {
+            "type": "value",
+            "bind": "x.shure-adtq.adxr.gainTrim",
+            "label": "Gain trim",
+            "format": "text",
+            "region": "detail"
+          },
+          {
+            "type": "value",
+            "bind": "x.shure-adtq.adxr.limiter",
+            "label": "Limiter",
+            "format": "text",
+            "region": "detail"
+          },
+          {
+            "type": "value",
+            "bind": "x.shure-adtq.adxr.batteryType",
+            "label": "Battery",
+            "format": "text",
+            "region": "detail"
+          },
+          {
+            "type": "control",
+            "propertyId": "audioMode"
+          },
+          {
+            "type": "control",
+            "propertyId": "gainTrim"
+          },
+          {
+            "type": "control",
+            "propertyId": "limiter"
+          },
+          {
+            "type": "control",
+            "propertyId": "volumeLock"
+          },
+          {
+            "type": "control",
+            "propertyId": "eqOn"
+          },
+          {
+            "type": "control",
+            "propertyId": "antenna"
+          },
+          {
+            "type": "control",
+            "propertyId": "showLinkPower"
+          }
+        ],
+        "device": [
+          {
+            "type": "value",
+            "bind": "deviceName",
+            "label": "Pack"
+          },
+          {
+            "type": "indicator",
+            "bind": "connection.connected",
+            "label": "Link",
+            "tone": "success"
+          },
+          {
+            "type": "value",
+            "bind": "x.shure-adtq.adxrUnit.model",
+            "label": "Model",
+            "format": "text"
+          },
+          {
+            "type": "value",
+            "bind": "x.shure-adtq.adxrUnit.serial",
+            "label": "Serial",
+            "format": "text"
+          },
+          {
+            "type": "value",
+            "bind": "x.shure-adtq.adxrUnit.band",
+            "label": "Band",
+            "format": "text"
+          },
+          {
+            "type": "value",
+            "bind": "x.shure-adtq.adxrUnit.transMode",
+            "label": "Transmission mode",
+            "format": "text"
+          },
+          {
+            "type": "value",
+            "bind": "x.shure-adtq.adxrUnit.linkBars",
+            "label": "ShowLink bars",
+            "format": "integer",
+            "unit": "/5"
+          },
+          {
+            "type": "value",
+            "bind": "x.shure-adtq.adxrUnit.networkId",
+            "label": "ShowLink network ID",
+            "format": "text"
+          },
+          {
+            "type": "value",
+            "bind": "x.shure-adtq.adxrUnit.gateway",
+            "label": "Access point",
+            "format": "text"
+          },
+          {
+            "type": "value",
+            "bind": "x.shure-adtq.adxrUnit.batteryType",
+            "label": "Battery",
+            "format": "text"
+          },
+          {
+            "type": "value",
+            "bind": "x.shure-adtq.adxrUnit.batteryHealth",
+            "label": "Battery health",
+            "format": "integer",
+            "unit": "%"
+          },
+          {
+            "type": "value",
+            "bind": "x.shure-adtq.adxrUnit.batteryCycles",
+            "label": "Battery cycles",
+            "format": "integer"
+          },
+          {
+            "type": "value",
+            "bind": "x.shure-adtq.adxrUnit.batteryVoltage",
+            "label": "Battery voltage",
+            "format": "integer",
+            "unit": "mV"
+          },
+          {
+            "type": "control",
+            "propertyId": "deviceId",
+            "label": "Device ID"
+          },
+          {
+            "type": "control",
+            "propertyId": "flash",
+            "label": "Identify (flash)"
+          },
+          {
+            "type": "control",
+            "propertyId": "cueMode"
+          },
+          {
+            "type": "control",
+            "propertyId": "brightness"
+          },
+          {
+            "type": "control",
+            "propertyId": "locks"
+          },
+          {
+            "type": "control",
+            "propertyId": "displayTimeout"
+          },
+          {
+            "type": "control",
+            "propertyId": "autoOff"
+          },
+          {
+            "type": "control",
+            "propertyId": "powerSave"
+          },
+          {
+            "type": "control",
+            "propertyId": "autoPowerSave"
+          }
+        ]
+      }
     }
   ],
   "deviceConfigFields": [
@@ -1624,7 +1953,14 @@
       "label": "IP address",
       "required": true,
       "manualOnly": true,
-      "help": "The ADTQ's address on the control network, as shown on its front panel. Its control port and identity are discovered from the unit itself."
+      "help": "The unit's address on the control network, as shown on its front panel. For an ADXR, the address of the AD610 access point it is on. The control port and identity are discovered from the unit itself."
+    },
+    {
+      "id": "cid",
+      "type": "textinput",
+      "label": "Component ID",
+      "manualOnly": true,
+      "help": "ADXR only: the receiver's 32-digit component id, as its access point advertises it. Discovery fills it in; it is needed only when a receiver is added by hand, with the access point's address above."
     }
   ],
   "pluginConfigFields": [
@@ -1763,6 +2099,7 @@
     "audioModes",
     "rfEncryption",
     "meters",
+    "battery",
     {
       "key": "x.shure-adtq.txPowerMode",
       "scope": "channel",
@@ -1807,6 +2144,16 @@
       "key": "x.shure-adtq.combiner",
       "scope": "channel",
       "op": "merge"
+    },
+    {
+      "key": "x.shure-adtq.adxr",
+      "scope": "channel",
+      "op": "merge"
+    },
+    {
+      "key": "x.shure-adtq.adxrUnit",
+      "scope": "device",
+      "op": "replace"
     }
   ]
 }

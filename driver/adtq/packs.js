@@ -8,8 +8,9 @@
 // Everything here fails quietly: a pack that cannot be found or joined is retried later and
 // simply has no battery reading.
 
-import { AcnSession } from '../acn/session.js';
+import { PlainSession } from '../acn/plain-session.js';
 import { ReceiverBattery, isReceiver } from './receiver-battery.js';
+import { receiverRegistry } from './receiver-registry.js';
 import { DMP } from '../acn/pdu.js';
 import { PACK, PACK_BATTERY_TYPES } from './alerts.js';
 
@@ -98,7 +99,23 @@ export class PackMonitor {
     const now = Date.now();
     p.busy = true;
     try {
+      // a receiver this plugin is monitoring as a device of its own reports its battery here
+      const shared = receiverRegistry.reading(cid);
+      if (shared) {
+        p.battery = { bars: shared.bars, ...(shared.percent !== undefined ? { percent: shared.percent } : {}), ...(shared.type ? { type: shared.type } : {}) };
+        p.why = null;
+        if (p.session) {
+          const idle = p.session;
+          p.session = null;
+          await idle.close().catch(noop);
+        }
+        return;
+      }
       if (!p.session?.ready) {
+        if (receiverRegistry.held(cid)) {
+          this.#why(cid, p, 'monitored as a device; waiting for its reading');
+          return;
+        }
         if (now < p.retryAt) return;
         p.retryAt = now + this.retryMs;
         p.session = null;
@@ -113,7 +130,7 @@ export class PackMonitor {
           return;
         }
         const options = { host: where.ip, port: where.port, deviceCid: where.cid, log: noop, ...this.sessionOptions };
-        const session = isReceiver(where) ? new ReceiverBattery(options, this.log) : new AcnSession(options);
+        const session = isReceiver(where) ? new ReceiverBattery(options, this.log) : new PlainSession(options);
         // A shared reading may take over while the direct connection is opening.
         p.session = session;
         session.on('error', noop);

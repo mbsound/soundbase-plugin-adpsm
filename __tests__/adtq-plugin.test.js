@@ -14,7 +14,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { CM_MODULE_VERSION, HANDSHAKE_PREFIX, SSE_EVENTS } from '@soundbase/plugin-contract';
-import { PRODUCT, SIM_DEVICE_ID, TX_POWER_KEY, discoveredDevice, getSimulator, resolveHost, shutdownDiscovery } from '../adapter.js';
+import { PRODUCT, PRODUCT_ADXR, SIM_ADXR_ID, SIM_DEVICE_ID, TX_POWER_KEY, discoveredDevice, getSimulator, resolveHost, shutdownDiscovery } from '../adapter.js';
+import { ADXR_KEY } from '../driver/adxr/monitor.js';
 import { AUDIO_MODES, OBJ, chanAddr } from '../driver/adtq/properties.js';
 
 const manifest = JSON.parse(readFileSync(new URL('../soundbase-plugin.json', import.meta.url), 'utf8'));
@@ -373,4 +374,39 @@ test('the unit settings and the tone generator are properties the host can set',
   assert.equal(fake.get(0x01000025)[0], 1);
   const bad = await request('POST', `${DEVICE_PATH}/commands`, { propertyId: 'toneLevel', channelIndex: 1, value: -31 });
   assert.equal(bad.status, 400);
+});
+
+test('the simulated ADXR is discovered through its access point and opened as a one-channel receiver', async (t) => {
+  const stream = await openEvents();
+  t.after(() => stream.close());
+  const row = async () => (await request('GET', '/devices')).body.devices.find((d) => d.id === SIM_ADXR_ID);
+  const found = await waitFor(row, 3000, 'ADXR discovery');
+  assert.equal(found.product, PRODUCT_ADXR, JSON.stringify(found));
+  const added = await request('POST', '/devices', { id: SIM_ADXR_ID, product: PRODUCT_ADXR, config: {} });
+  assert.ok([200, 201].includes(added.status), JSON.stringify(added.body));
+  const device = await waitFor(async () => {
+    const r = await row();
+    return r?.status.status === 'ok' ? r : null;
+  }, 8000, 'the receiver to open');
+  assert.equal(device.channelCount, 1);
+  assert.equal(device.layout.meterStyle, 'bar');
+  assert.deepEqual(
+    device.layout.channel.slice(0, 6).map((n) => `${n.type}:${n.bind}`),
+    ['meter:meters.rf1', 'meter:meters.rf2', 'meter:meters.af', 'meter:meters.afR', 'meter:meters.lqi', 'battery:battery']
+  );
+  assert.ok(device.properties.some((p) => p.id === 'audioMode' && p.group === 'audio'));
+  assert.deepEqual(device.propertyGroups.map((g) => g.label), ['Audio', 'EQ', 'RF', 'ShowLink', 'Power', 'Display and locks', 'Unit']);
+  const stateOf = (key) =>
+    stream.records
+      .filter((r) => r.event === SSE_EVENTS.DEVICE_STATE && r.data.deviceId === SIM_ADXR_ID)
+      .flatMap((r) => r.data.patches)
+      .filter((p) => p.key === key);
+  // a read lost under load is retried on the next pass: the latest patch is the one to judge
+  await waitFor(() => stateOf('deviceName').at(-1)?.value === 'Sim pack', 4000, 'the pack\'s name');
+  await waitFor(() => stateOf('frequency').length > 0 && stateOf('battery').length > 0 && stateOf(ADXR_KEY).length > 0, 4000, 'receiver state');
+  assert.deepEqual(stateOf('frequency').at(-1).value, { channels: { 1: 500.125 } });
+  assert.equal(stateOf(ADXR_KEY).at(-1).value.channels[1].showLink, 'SL 5');
+  assert.deepEqual(stateOf('battery').at(-1).value, { channels: { 1: { percent: 80, lifetimeInMinutes: 300 } } });
+  const meters = await waitFor(() => stateOf('meters').at(-1), 3000, 'receiver meters');
+  assert.equal(typeof meters.value.channels[1].rf1, 'number');
 });

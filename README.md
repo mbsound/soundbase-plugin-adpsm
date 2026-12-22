@@ -1,4 +1,4 @@
-# Shure ADPSM (ADTQ and ADTD) — SoundBase plugin
+# Shure ADPSM (ADTQ, ADTD, AD8C and ADXR) — SoundBase plugin
 
 Puts Shure **ADTQ** (four-channel) and **ADTD** (two-channel) Axient Digital
 PSM transmitters, and the **AD8C** antenna combiner, into SoundBase's device
@@ -123,6 +123,38 @@ nearest range that works, before anything is sent.
 **The ADTD.** A second product, `plugin:shure-adtq/adtd`, with two channels;
 discovery offers each unit as its own model.
 
+**The ADXR.** A fourth product, `plugin:shure-adtq/adxr`, for the ADXR in-ear
+receiver, reached through the AD610 access point it is on. An access point
+advertises itself and every pack it carries in one SLP reply, each pack with
+its own component id and a port of its own at the access point's address;
+discovery lists each pack as `<model and band> (via <access point>)`, named by
+its component id, so a pack that roams to another access point keeps its card.
+One card shows the pack: RF A and B, audio left and right, quality, the
+ShowLink level ("SL 4"), battery, frequency, audio mode and volume, with RF
+lock, headphones, encryption and the linked transmitter as lamps. The settings
+dialog carries every setting of the pack, in folded sections: audio (mode,
+squelch in FM, volume lock and limit, limiter threshold, gain trim, mix
+balance, load impedance), the EQ (switch, four gains, two mid frequencies and
+Qs, and Reset EQ), RF (antenna, RF pad, encryption), ShowLink (power, and the
+network id in two steps: enter the new id, then apply it, since the pack may
+leave this access point for another network), power (battery type, auto off,
+power save), display and locks, and the unit (Device ID, cue mode, identify).
+Frequency, volume and volume override are shown but not written: the
+transmitter tunes the pack, and the volume is in someone's ears. Reads go in
+rotation, a few settings with each meter pass, because the access point relays
+them over radio; what the pack pushes arrives at once.
+
+| On the ADXR card | State key | Writable |
+|---|---|---|
+| RF A and B, audio L and R, quality | `meters` (`rf1`, `rf2`, `af`, `afR`, `lqi`) | no |
+| Battery | `battery` — charge and minutes, or the five bars | no |
+| Frequency, channel name, Device ID | `frequency`, `channelName`, `deviceName` | name and Device ID (`channelName`, `deviceId`) |
+| ShowLink level, mode, volume, lamps | `x.shure-adtq.adxr` | no |
+| Every property of the pack, by id | `x.shure-adtq.adxrUnit` | the settings listed above, each by its id |
+
+The rack's **Pack battery low** alert takes a receiver's battery from its own
+card when one is open, and opens no second connection to that pack.
+
 **The AD8C.** A third product, `plugin:shure-adtq/ad8c`, for the AD8C and
 AD8CX antenna combiners. One card shows the unit: the combiner mode (4 to 1 or
 8 to 1), a lamp for each of the eight input ports, the outputs that mode uses
@@ -146,7 +178,8 @@ Dante name conflict, frequency not on the compatible list, audio limiter
 active and RF muted. Each can be switched off in the plugin's settings.
 
 **ADXR batteries.** The rack plugin can read a linked ADXR directly through
-an AD610. When ShowLink Tools is monitoring the same receiver, the plugin
+an AD610, on the pack's standard DMP service. A pack whose own card is open
+in this plugin is not asked again: its card shares the reading. When ShowLink Tools is monitoring the same receiver, the plugin
 uses its local battery reading to avoid a second connection. It matches the
 full component ID and accepts readings and connection requests for up to
 eight seconds. A missing reading stays blank during a reconnect. If the

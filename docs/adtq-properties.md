@@ -241,3 +241,64 @@ settings are under `x.shure-adtq.unit` and its network settings under
 A system fault, over temperature and fans needing service are raised under the
 "Unit faults" setting, and lost DC power under "External DC power lost".
 
+
+## ADXR in-ear receiver
+
+A pack is reached through its AD610 access point: the access point's SLP reply
+carries one record per portable, with the portable's component id and a port of
+its own at the access point's address. The session speaks standard DMP
+(protocol 2) in the clear, with the controller declaring first and answering
+the pack's own declaration on the pack's channel, and leaves with a LEAVING
+that names the pack's channel and our member number in it. The pack has one
+channel, so its channel properties are at their base addresses.
+
+| Address | Property | Values | Writable |
+|---|---|---|---|
+| `0x01000000` / `02` | model, serial | string | no |
+| `0x01000012` | Device ID | string, 1–31 | yes |
+| `0x01000021` | identify flash | bool | yes |
+| `0x010000f8` | cue mode | bool | yes |
+| `0x01070003` | band | string | no |
+| `0x01070052` | transmission mode | 0 single digital, 1 four pack digital, 2 FM, 3 two pack digital, 5 SC digital | no |
+| `0x01070054` | antenna | 0 both, 1 A only, 2 B only | yes |
+| `0x010c0001` | display brightness | 0 off, 1 low, 2 medium, 3 high | yes |
+| `0x010c0010` | locks | 0 none, 1 all, 2 power, 4 menu | yes |
+| `0x010c0088` | display timeout | 0 30 s, 1 2 min, 2 5 min, 3 15 min, 4 30 min, 5 always on | yes |
+| `0x010f0002` | battery type | 1 alkaline, 2 lithium, 3 NiMH, 4 Li-ion, 255 unknown | yes |
+| `0x010f0003` … `0x010f000e` | battery bars (0–5, 255), minutes (65533+ unknown), voltage mV, cycles, health %, charge % (254/255 unknown), temperature K | | no |
+| `0x010f0018` | auto off | 0 off, 5, 30, 60 minutes | yes |
+| `0x010f0019`, `0x010f0027`, `0x010f0026` | power save, automatic power save, power save active | bool | the first two |
+| `0x0102010d` | ShowLink power | 0 normal, 2 high | yes |
+| `0x01020110`, `0x01020111` | ShowLink quality 0–255, bars 0–5 | | no |
+| `0x01021026` | ShowLink network id | u16, shown as four hex digits | yes, in two steps |
+| `0x01030301`, `0x01030302` | access point id, through an access point | 16 bytes, bool | no |
+| `0x02000001` | channel name | string, 0–31 | yes |
+| `0x02000110` | squelch (FM) | 0 high, 1 mid, 2 low, 3 very low, 4 pilot only, 5 no squelch | yes |
+| `0x02000117`, `0x02000119` | audio left, right | i32 dBFS, −100…0 | no |
+| `0x02000177` | volume lock | bool | yes |
+| `0x0200017b` | codec compatibility error | bool | no |
+| `0x02000192`, `0x02000193`, `0x0200019e` | volume position, override, effective | u8 10–100, shown ÷10 | no |
+| `0x02000194` | audio mode | 0 stereo, 1 left, 2 right, 3 mix | yes |
+| `0x02000195` | headphones connected | bool | no |
+| `0x02000196` | limiter threshold | 0–16 = 0 to −48 dBFS in 3 dB, 254 off | yes |
+| `0x02000198`, `0x0200019d` | volume limit 40–90 step 10 (shown 4–9), volume limiter on | | yes |
+| `0x02000199`, `0x0200019a` | headphone gain i8 dB, volume safety | | no |
+| `0x0200019b` | gain trim | i8, −20…+20 dB | yes |
+| `0x0200019c` | mix balance | 0–40: 20 L … centre … 20 R | yes |
+| `0x020001d5`, `0x020001d6` | level LEDs left, right | bit mask of lit steps | no |
+| `0x020001f7` | load impedance | 0 auto, 1 low, 2 high, 3 power efficient | yes |
+| `0x02000200`, `0x02000201` | EQ on; EQ reset (write-only, not used: the bands are reset one by one) | bool | the switch |
+| `0x02000202`, `0x02000203` | low shelf (100 Hz), high shelf (10 kHz) gain | i8, −12…+12 in 2 dB | yes |
+| `0x02000211`, `0x02000213`, `0x02000214` | low mid frequency (160, 250, 400, 500, 630 Hz), Q (0.7, 1.4, 2.9, 5.8, 11.5), gain | | yes |
+| `0x02000221`, `0x02000223`, `0x02000224` | high mid frequency (1, 1.6, 2.5, 4, 6.3 kHz), Q, gain | | yes |
+| `0x02000802`, `0x02000804` | group and channel; frequency (u32 kHz and a status byte) | | no |
+| `0x02000812`, `0x02000813` | RF A, B | i16, tenths of a dBm | no |
+| `0x02000815` | RF lamp | 0 off, 1 blue, 2 red | no |
+| `0x0200081b` | quality | 0–5, 255 unknown | no |
+| `0x02000870`, `0x02000871` | RF bars A, B | bit mask of lit bars | no |
+| `0x020008fc` | RF pad | 0–30 dB in 3 dB | yes |
+| `0x02000f00`, `0x02000f10`, `0x02000f30` | linked transmitters count, id, online | | no |
+| `0x02002000`, `0x02002002` | encryption (0 off, 3 on), encryption error | | the mode |
+
+Reset EQ writes the eight band settings back to their defaults (gains 0 dB,
+400 Hz and 2.5 kHz, Q 2.9) one at a time and leaves the EQ switch as it is.
