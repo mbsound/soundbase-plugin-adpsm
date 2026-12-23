@@ -46,8 +46,8 @@ export const OBJ = Object.freeze({
   TONE_LEVEL_DB: 0x0128, // signed byte dB, -128 = Off
   IDENTIFY: 0x0025, // boolean: the channel's identify flash
   // newer firmware only; see OPTIONAL_FEATURES
-  REMOTE_PREFERRED_ID: 0x4500, // byte 0..255, 255 by default: the preferred ID set remotely, per channel
-  REMOTE_ACCESS_MODE: 0x4501, // byte: 0 Priority, 1 Strict
+  REMOTE_PREFERRED_ID: 0x4500, // byte: the access point ID the channel's linked portables prefer, 0..254; 255 (the default) is Open, any access point
+  REMOTE_ACCESS_MODE: 0x4501, // byte: 0 Priority (the matching access points first), 1 Strict (only them)
 });
 
 /** Device-class addresses (0x01…): the unit's own settings. */
@@ -224,6 +224,12 @@ export const ANALOG_SENSITIVITIES = Object.freeze(['Aux (+18 dBV FS)', 'Line (+2
 /** The two access modes, by their byte. */
 export const ACCESS_MODES = Object.freeze(['Priority', 'Strict']);
 export const PREFERRED_ID_MAX = 255;
+/**
+ * The preferred access point ID as the dialog offers it: Open (any access point; 255 on the wire)
+ * first, then the IDs 0 to 254. A command still carries the number.
+ */
+export const PREFERRED_ID_OPEN = 255;
+export const preferredIdValue = () => ({ type: 'enum', options: [PREFERRED_ID_OPEN, ...Array.from({ length: PREFERRED_ID_OPEN }, (_, i) => i)], labels: { [PREFERRED_ID_OPEN]: 'Open' } });
 const byIndex = (list) => (v) => (v && v.length === 1 && v[0] < list.length ? list[v[0]] : null);
 
 export function chanAddr(channel, obj) {

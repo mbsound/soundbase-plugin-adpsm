@@ -453,8 +453,10 @@ const propertyDescriptors = (model, modeList, band, features = {}) => {
     channel('toneFrequency', 'Tone frequency', 'tone', { type: 'enum', options: [...P.TONE_FREQUENCIES_HZ], unit: 'Hz' }, { stateBinding: { key: TONE_KEY, path: ['frequency'] } }),
     // newer firmware only: left out for a unit that does not hold them
     ...(features.showLinkPreference ? [
-      channel('remotePreferredId', 'Remote preferred ID', 'showLink', { type: 'number', min: 0, max: P.PREFERRED_ID_MAX, step: 1 }, { stateBinding: { key: SHOWLINK_KEY, path: ['preferredId'] } }),
-      channel('remoteAccessMode', 'Remote access mode', 'showLink', { type: 'enum', options: [...P.ACCESS_MODES] }, { stateBinding: { key: SHOWLINK_KEY, path: ['accessMode'] } }),
+      // which access points the channel's linked packs use: any (Open) or those with this ID, first
+      // (Priority) or only (Strict). The packs leave ShowLink briefly to apply a change, so it is confirmed.
+      channel('remotePreferredId', 'Preferred access point ID', 'showLink', P.preferredIdValue(), { stateBinding: { key: SHOWLINK_KEY, path: ['preferredId'] }, effects: ['communicationRestart'] }),
+      channel('remoteAccessMode', 'Preferred access point mode', 'showLink', { type: 'enum', options: [...P.ACCESS_MODES] }, { stateBinding: { key: SHOWLINK_KEY, path: ['accessMode'] }, effects: ['communicationRestart'] }),
     ] : []),
     // identify: one channel flashes on the front panel; shown as the dialog's Identify button
     channel('identifyChannel', 'Identify', null, { type: 'boolean' }, { stateBinding: { key: IDENTIFY_KEY }, role: 'identify' }),

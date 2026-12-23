@@ -6,6 +6,7 @@
 import { HttpError } from '@soundbase/plugin-shell';
 import { AdxrDevice } from './device.js';
 import { ADXR_BY_ID, ADXR_GROUPS, ADXR_PROPS, ADXR_SETTING_IDS, valueDescriptor, valueError } from './properties.js';
+import { preferredIdValue } from '../adtq/properties.js';
 import { receiverRegistry } from '../adtq/receiver-registry.js';
 import { batteryAlert } from '../adtq/alerts.js';
 
@@ -41,7 +42,9 @@ export function adxrProperties(lacking = new Set()) {
     ...extra,
   });
   const settings = ADXR_PROPS.filter((p) => p.write && !lacking.has(p.id) && !['flash', 'deviceId', 'channelName', 'networkId'].includes(p.id)).map((p) =>
-    unit(p, p.fmOnly ? { visibleWhen: { property: 'transMode', in: ['FM'] } } : p.onlyWhen ? { visibleWhen: p.onlyWhen } : {})
+    unit(p, p.fmOnly ? { visibleWhen: { property: 'transMode', in: ['FM'] } } : p.onlyWhen ? { visibleWhen: p.onlyWhen }
+      // the pack leaves ShowLink briefly to apply either, so a change is confirmed; 255 reads as Open
+      : p.newer ? { effects: ['communicationRestart'], ...(p.id === 'preferredId' ? { value: preferredIdValue() } : {}) } : {})
   );
   return [
     { id: 'channelName', scope: 'device', access: 'readWrite', stateBinding: { key: ADXR_UNIT_KEY, path: ['channelName'] }, value: { type: 'string', maxLength: 31 }, label: 'Name' },
