@@ -153,7 +153,7 @@ test('the adapter: one card with meters, battery, ShowLink and every setting; wr
   const opened = await adapter.open();
   assert.equal(opened.channelCount, 1);
   assert.deepEqual(opened.identity, { model: 'ADXR', serial: 'ADXR000001', firmware: null });
-  assert.deepEqual(opened.propertyGroups.map((g) => g.label), ['Audio', 'EQ', 'RF', 'ShowLink', 'Power', 'Display and locks', 'Unit']);
+  assert.deepEqual(opened.propertyGroups.map((g) => g.label), ['Audio', 'EQ', 'RF', 'ShowLink', 'Power', 'Display and Locks', 'Unit']);
   assert.ok(opened.propertyGroups.every((g) => g.collapsed === true), 'every section starts folded');
   const ids = opened.properties.map((p) => p.id);
   for (const id of ['channelName', 'deviceId', 'squelch', 'audioMode', 'gainTrim', 'limiter', 'impedance', 'eqOn', 'eqHighMidQ', 'resetEq', 'antenna', 'rfPad', 'encryption', 'showLinkPower', 'networkId', 'newNetworkId', 'applyNetworkId', 'batteryType', 'autoOff', 'powerSave', 'brightness', 'locks', 'displayTimeout', 'cueMode', 'flash'])
@@ -163,6 +163,14 @@ test('the adapter: one card with meters, battery, ShowLink and every setting; wr
   assert.deepEqual(opened.properties.find((p) => p.id === 'squelch').visibleWhen, { property: 'transMode', in: ['FM'] });
   assert.deepEqual(opened.properties.find((p) => p.id === 'gainTrim').value, { type: 'number', min: -20, max: 20, step: 1, unit: 'dB' });
   assert.deepEqual(opened.properties.find((p) => p.id === 'deviceId').stateBinding, { key: 'deviceName' });
+  // one pack, one tab: nothing is channel-scoped, and the name reads from the unit state
+  assert.ok(opened.properties.every((p) => p.scope === 'device'), 'every property is device-scoped');
+  assert.deepEqual(opened.properties.find((p) => p.id === 'channelName').stateBinding, { key: ADXR_UNIT_KEY, path: ['channelName'] });
+  // the volume limit belongs to the volume limiter; the audio limiter is its own setting
+  assert.deepEqual(opened.properties.find((p) => p.id === 'volumeLimit').visibleWhen, { property: 'volumeLimitOn', in: [true] });
+  assert.equal(opened.properties.find((p) => p.id === 'limiter').visibleWhen, undefined);
+  assert.equal(opened.properties.find((p) => p.id === 'limiter').label, 'Audio Limiter Threshold');
+  assert.equal(state[ADXR_UNIT_KEY].channelName, state.channelName.channels[1]);
   assert.deepEqual(opened.properties.filter((p) => p.role === 'identify').map((p) => p.id), ['flash']);
   for (const p of opened.properties) {
     assert.ok(p.label, `${p.id} has a label`);
@@ -174,8 +182,8 @@ test('the adapter: one card with meters, battery, ShowLink and every setting; wr
   assert.deepEqual(state.battery, { channels: { 1: { percent: 80, lifetimeInMinutes: 300 } } });
   const card = state[ADXR_KEY].channels[1];
   assert.deepEqual(
-    [card.showLink, card.mode, card.volume, card.rfLocked, card.headphones, card.encryption, card.linkedOnline, card.radioMode, card.band],
-    ['SL 5', 'Stereo', '4.5', true, true, false, true, 'Single digital', 'G57']
+    [card.showLink, card.qualityText, card.mode, card.volume, card.rfLocked, card.headphones, card.encryption, card.linkedOnline, card.radioMode, card.band],
+    ['SL 5', 'Q 5', 'Stereo', '4.5', true, true, false, true, 'Single digital', 'G57']
   );
   assert.deepEqual([state.meters.channels[1].rf1, state.meters.channels[1].rf2, state.meters.channels[1].af, state.meters.channels[1].lqi], [-65, -70, -30, 100]);
   assert.equal(typeof state.meters.timestamp, 'number');

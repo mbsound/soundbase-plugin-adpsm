@@ -129,12 +129,15 @@ advertises itself and every pack it carries in one SLP reply, each pack with
 its own component id and a port of its own at the access point's address;
 discovery lists each pack as `<model and band> (via <access point>)`, named by
 its component id, so a pack that roams to another access point keeps its card.
-One card shows the pack: RF A and B, audio left and right, quality, the
-ShowLink level ("SL 4"), battery, frequency, audio mode and volume, with RF
-lock, headphones, encryption and the linked transmitter as lamps. The settings
-dialog carries every setting of the pack, in folded sections: audio (mode,
-squelch in FM, volume lock and limit, limiter threshold, gain trim, mix
-balance, load impedance), the EQ (switch, four gains, two mid frequencies and
+One card shows the pack: RF A and B and audio left and right as bars, the
+ShowLink level ("SL 4"), the RF quality ("Q 5") and the volume knob position
+(1 to 10) beside them, battery and audio mode
+along the foot, and the frequency, with RF lock, headphones, encryption and
+the linked transmitter as lamps. The settings dialog is one tab, since a pack
+is one channel, and carries every setting of the pack in folded sections:
+audio (mode, squelch in FM, volume lock, the volume limiter and its limit,
+which shows while the limiter is on, the audio limiter threshold, gain trim,
+mix balance, load impedance), the EQ (switch, four gains, two mid frequencies and
 Qs, and Reset EQ), RF (antenna, RF pad, encryption), ShowLink (power, and the
 network id in two steps: enter the new id, then apply it, since the pack may
 leave this access point for another network), power (battery type, auto off,
@@ -146,7 +149,7 @@ them over radio; what the pack pushes arrives at once.
 
 | On the ADXR card | State key | Writable |
 |---|---|---|
-| RF A and B, audio L and R, quality | `meters` (`rf1`, `rf2`, `af`, `afR`, `lqi`) | no |
+| RF A and B, audio L and R | `meters` (`rf1`, `rf2`, `af`, `afR`; `lqi` carries the ShowLink quality for the list view) | no |
 | Battery | `battery` — charge and minutes, or the five bars | no |
 | Frequency, channel name, Device ID | `frequency`, `channelName`, `deviceName` | name and Device ID (`channelName`, `deviceId`) |
 | ShowLink level, mode, volume, lamps | `x.shure-adtq.adxr` | no |

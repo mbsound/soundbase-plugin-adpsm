@@ -391,11 +391,11 @@ test('the simulated ADXR is discovered through its access point and opened as a 
   assert.equal(device.channelCount, 1);
   assert.equal(device.layout.meterStyle, 'bar');
   assert.deepEqual(
-    device.layout.channel.slice(0, 6).map((n) => `${n.type}:${n.bind}`),
-    ['meter:meters.rf1', 'meter:meters.rf2', 'meter:meters.af', 'meter:meters.afR', 'meter:meters.lqi', 'battery:battery']
+    device.layout.channel.slice(0, 5).map((n) => `${n.type}:${n.bind}`),
+    ['meter:meters.rf1', 'meter:meters.rf2', 'meter:meters.af', 'meter:meters.afR', 'battery:battery']
   );
   assert.ok(device.properties.some((p) => p.id === 'audioMode' && p.group === 'audio'));
-  assert.deepEqual(device.propertyGroups.map((g) => g.label), ['Audio', 'EQ', 'RF', 'ShowLink', 'Power', 'Display and locks', 'Unit']);
+  assert.deepEqual(device.propertyGroups.map((g) => g.label), ['Audio', 'EQ', 'RF', 'ShowLink', 'Power', 'Display and Locks', 'Unit']);
   const stateOf = (key) =>
     stream.records
       .filter((r) => r.event === SSE_EVENTS.DEVICE_STATE && r.data.deviceId === SIM_ADXR_ID)

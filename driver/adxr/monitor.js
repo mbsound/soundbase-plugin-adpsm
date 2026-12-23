@@ -22,7 +22,11 @@ const MIN_METER_MS = 1000;
 
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 
-/** The properties a host can set, as PropertyControl descriptors, and the read-only ones the dialog shows. */
+/**
+ * The properties a host can set, as PropertyControl descriptors, and the read-only ones the
+ * dialog shows. A pack is one channel, so every property is device-scoped and the dialog is one
+ * tab: the host's own name command still arrives by property id, whatever the scope.
+ */
 export function adxrProperties() {
   const unit = (prop, extra = {}) => ({
     id: prop.id,
@@ -35,10 +39,10 @@ export function adxrProperties() {
     ...extra,
   });
   const settings = ADXR_PROPS.filter((p) => p.write && !['flash', 'deviceId', 'channelName', 'networkId'].includes(p.id)).map((p) =>
-    unit(p, p.fmOnly ? { visibleWhen: { property: 'transMode', in: ['FM'] } } : {})
+    unit(p, p.fmOnly ? { visibleWhen: { property: 'transMode', in: ['FM'] } } : p.onlyWhen ? { visibleWhen: p.onlyWhen } : {})
   );
   return [
-    { id: 'channelName', scope: 'channel', access: 'readWrite', stateBinding: { key: 'channelName' }, value: { type: 'string', maxLength: 31 }, label: 'Name' },
+    { id: 'channelName', scope: 'device', access: 'readWrite', stateBinding: { key: ADXR_UNIT_KEY, path: ['channelName'] }, value: { type: 'string', maxLength: 31 }, label: 'Name' },
     unit(ADXR_BY_ID.get('deviceId'), { stateBinding: { key: 'deviceName' } }),
     // read-only, and what the squelch row follows
     unit(ADXR_BY_ID.get('transMode'), { group: 'rf' }),
@@ -46,9 +50,9 @@ export function adxrProperties() {
     ...settings,
     { id: 'resetEq', scope: 'device', access: 'readWrite', stateBinding: { key: ADXR_UNIT_KEY, path: ['resetEq'] }, value: { type: 'enum', options: [RESET_EQ.ready, RESET_EQ.go] }, label: 'Reset EQ', group: 'eq' },
     // the network id is written in two steps: the receiver may leave this access point for another network
-    unit({ ...ADXR_BY_ID.get('networkId'), write: false }, { label: 'ShowLink network ID (current)' }),
-    { id: 'newNetworkId', scope: 'device', access: 'readWrite', stateBinding: { key: ADXR_UNIT_KEY, path: ['newNetworkId'] }, value: { type: 'string', maxLength: 7 }, label: 'New ShowLink network ID', group: 'showlink' },
-    { id: 'applyNetworkId', scope: 'device', access: 'readWrite', stateBinding: { key: ADXR_UNIT_KEY, path: ['applyNetworkId'] }, value: { type: 'enum', options: Object.values(APPLY_ID) }, label: 'Apply network ID', group: 'showlink' },
+    unit({ ...ADXR_BY_ID.get('networkId'), write: false }, { label: 'ShowLink Network ID (Current)' }),
+    { id: 'newNetworkId', scope: 'device', access: 'readWrite', stateBinding: { key: ADXR_UNIT_KEY, path: ['newNetworkId'] }, value: { type: 'string', maxLength: 7 }, label: 'New ShowLink Network ID', group: 'showlink' },
+    { id: 'applyNetworkId', scope: 'device', access: 'readWrite', stateBinding: { key: ADXR_UNIT_KEY, path: ['applyNetworkId'] }, value: { type: 'enum', options: Object.values(APPLY_ID) }, label: 'Apply Network ID', group: 'showlink' },
     unit(ADXR_BY_ID.get('flash'), { role: 'identify' }),
   ];
 }
@@ -281,6 +285,8 @@ export class AdxrMonitoringAdapter {
       showLink: isNum(s.linkBars) ? `SL ${s.linkBars}` : undefined,
       linkBars: s.linkBars,
       quality: s.quality,
+      // the RF quality the pack reports, 0 to 5, worded as a cell beside the ShowLink level
+      qualityText: isNum(s.quality) ? `Q ${s.quality}` : undefined,
       mode: s.audioMode,
       volume: isNum(s.volume) ? s.volume.toFixed(1) : undefined,
       rfLocked: s.rfLamp == null ? undefined : s.rfLamp === 'Blue',
@@ -304,7 +310,7 @@ export class AdxrMonitoringAdapter {
     };
     for (const k of Object.keys(card)) if (card[k] === null || card[k] === undefined) delete card[k];
     emit(ADXR_KEY, { channels: { 1: card } });
-    const unit = { ...s, resetEq: RESET_EQ.ready, newNetworkId: this.pendingNetworkId ?? '', applyNetworkId: APPLY_ID.ready };
+    const unit = { ...s, channelName: s.channelName || name, resetEq: RESET_EQ.ready, newNetworkId: this.pendingNetworkId ?? '', applyNetworkId: APPLY_ID.ready };
     for (const k of Object.keys(unit)) if (unit[k] === null || unit[k] === undefined) delete unit[k];
     emit(ADXR_UNIT_KEY, unit);
   }
