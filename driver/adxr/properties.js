@@ -53,6 +53,8 @@ export const ADXR_PROPS = Object.freeze([
   { id: 'batteryHealth', label: 'Battery Health', addr: 0x010f0009, ...num('u8', 0, 100), unknown: [255], unit: '%' },
   { id: 'batteryCharge', label: 'Battery Charge', addr: 0x010f000d, ...num('u8', 0, 100), unknown: [254, 255], unit: '%' },
   { id: 'batteryTempK', label: 'Battery Temperature', addr: 0x010f000e, ...num('u16', 0, 65535), unit: 'K' },
+  // newer firmware: the pack's own high-temperature alert
+  { id: 'batteryHighTemp', label: 'Battery Temperature Alert', addr: 0x010f0025, ...bool, newer: true },
   { id: 'autoOff', label: 'Auto Off', addr: 0x010f0018, ...enumOf({ 0: 'Off', 5: '5 min', 30: '30 min', 60: '1 h' }), write: true, group: 'power' },
   { id: 'powerSave', label: 'Power Save', addr: 0x010f0019, ...bool, write: true, group: 'power' },
   { id: 'powerSaveActive', label: 'Power Save Active', addr: 0x010f0026, ...bool },
@@ -63,6 +65,12 @@ export const ADXR_PROPS = Object.freeze([
   { id: 'linkBars', label: 'ShowLink Bars', addr: 0x01020111, ...num('u8', 0, 5) },
   // written through its own two-step control, never directly: the receiver may leave this access point
   { id: 'networkId', label: 'ShowLink Network ID', addr: 0x01021026, type: 'hex16', write: true, group: 'showlink' },
+  // newer firmware only: a receiver is asked once per connection whether it holds them
+  { id: 'preferredId', label: 'Preferred ID', addr: 0x01021041, ...num('u8', 0, 255), write: true, group: 'showlink', newer: true },
+  { id: 'preferredAccessMode', label: 'Preferred Access Mode', addr: 0x01021042, ...enumOf({ 0: 'Priority', 1: 'Strict' }), write: true, group: 'showlink', newer: true },
+  // newer firmware: the receiver leaves its access point and chooses again (an empty SET), and the channel it is on
+  { id: 'leaveAndReevaluate', label: 'Leave and Re-evaluate', addr: 0x01021050, type: 'action', newer: true },
+  { id: 'showLinkChannel', label: 'ShowLink Channel', addr: 0x01020109, ...num('u8', 0, 26), unknown: [0], newer: true },
   { id: 'gateway', label: 'Access Point', addr: 0x01030301, type: 'cid' },
   { id: 'proxied', label: 'Through an Access Point', addr: 0x01030302, ...bool },
   // --- the channel
@@ -115,6 +123,8 @@ export const ADXR_PROPS = Object.freeze([
   { id: 'encryptionError', label: 'Encryption Error', addr: 0x02002002, ...bool },
 ]);
 
+/** The settings only newer firmware holds. */
+export const ADXR_NEWER_IDS = Object.freeze(ADXR_PROPS.filter((p) => p.newer && p.type !== 'action').map((p) => p.id));
 export const ADXR_BY_ID = new Map(ADXR_PROPS.map((p) => [p.id, p]));
 export const ADXR_BY_ADDR = new Map(ADXR_PROPS.map((p) => [p.addr, p]));
 
@@ -177,6 +187,8 @@ export function decodeValue(prop, bytes) {
       const mask = bytes[0];
       return (mask & (mask + 1)) === 0 ? Math.min(5, Math.log2(mask + 1)) : null;
     }
+    case 'action':
+      return null;
     default: {
       const size = SIZES[prop.type];
       if (!size || bytes.length !== size) return null;
@@ -227,6 +239,8 @@ export function encodeRaw(prop, value) {
       if (!Number.isInteger(n) || n < 0 || n > 8) throw new RangeError('lit steps, 0 to 8');
       return Buffer.of((1 << n) - 1);
     }
+    case 'action':
+      return Buffer.alloc(0);
     default: {
       const size = SIZES[prop.type];
       const n = Number(value);
@@ -280,7 +294,7 @@ export function adxrDefaults(overrides = {}) {
     brightness: 2, locks: 0, displayTimeout: 0,
     batteryType: 4, batteryBars: 4, batteryMinutes: 300, batteryVoltage: 3900, batteryCycles: 12, batteryHealth: 97, batteryCharge: 80, batteryTempK: 300,
     autoOff: 0, powerSave: false, powerSaveActive: false, autoPowerSave: false,
-    showLinkPower: 0, linkQuality: 200, linkBars: 5, networkId: 'FFFF', gateway: '0'.repeat(32), proxied: true,
+    showLinkPower: 0, linkQuality: 200, linkBars: 5, networkId: 'FFFF', preferredId: 255, preferredAccessMode: 0, leaveAndReevaluate: true, showLinkChannel: 25, batteryHighTemp: false, gateway: '0'.repeat(32), proxied: true,
     channelName: 'Mix 1', squelch: 0, afLeft: -30, afRight: -32, volumeLock: false, codecError: false, volume: 45, audioMode: 0, headphones: true,
     limiter: 254, volumeLimit: 90, headphoneGain: -10, volumeSafety: false, gainTrim: 0, mixBalance: 20, volumeLimitOn: false, effectiveVolume: 45,
     levelLeft: 4, levelRight: 3, impedance: 0,
@@ -291,7 +305,8 @@ export function adxrDefaults(overrides = {}) {
   };
   const store = new Map();
   for (const prop of ADXR_PROPS) {
-    if (!(prop.id in values)) continue;
+    // an override of `undefined` leaves the property out: older firmware, which refuses the address
+    if (values[prop.id] === undefined) continue;
     const value = values[prop.id];
     // raw integers for scaled figures and enums, as the receiver stores them
     const raw = prop.scale && typeof value === 'number' ? value : value;

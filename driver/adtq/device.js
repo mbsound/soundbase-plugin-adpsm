@@ -114,6 +114,8 @@ export class AdtqDevice extends EventEmitter {
     // the audio meters the unit pushes once subscribed; see subscribeMeters
     this.lastMeterEventAt = 0;
     this.meterSubs = { asked: 0, rejected: 0 };
+    // which newer settings this unit holds; filled by probeFeatures
+    this.features = {};
     this.fixedProps = {};
     // the byte order of the unit's 4-byte IP addresses, told from its own address in readNetwork
     this.ipLittleEndian = false;
@@ -231,8 +233,10 @@ export class AdtqDevice extends EventEmitter {
     const session = this.requireSession();
     const addrs = [];
     const plan = new Map();
+    // a setting this unit's firmware lacks is not asked for
+    const props = CHANNEL_PROPS.filter((p) => P.hasFeature(p, this.features));
     for (const ch of channels) {
-      for (const prop of CHANNEL_PROPS) {
+      for (const prop of props) {
         const addr = chanAddr(ch, prop.obj);
         addrs.push(addr);
         plan.set(addr, { ch, prop });
@@ -241,7 +245,7 @@ export class AdtqDevice extends EventEmitter {
     const { replies, unanswered } = await session.getMany(addrs);
     const out = {};
     for (const ch of channels) {
-      out[ch] = Object.fromEntries(CHANNEL_PROPS.map((p) => [p.key, null]));
+      out[ch] = Object.fromEntries(props.map((p) => [p.key, null]));
     }
     for (const [addr, reply] of replies) {
       const { ch, prop } = plan.get(addr);
@@ -334,6 +338,7 @@ export class AdtqDevice extends EventEmitter {
     const session = this.requireSession();
     const out = {};
     for (const prop of DEVICE_PROPS) {
+      if (!P.hasFeature(prop, this.features)) continue;
       if (prop.fixed && !fresh && this.fixedProps[prop.key] != null) {
         out[prop.key] = this.fixedProps[prop.key];
         continue;
@@ -345,6 +350,19 @@ export class AdtqDevice extends EventEmitter {
     if (P.bandRangeKhz(out.band)) this.band = out.band.trim().toUpperCase();
     if (out.rfModeCode !== null && out.rfModeCode !== undefined) this.rfModeCode = out.rfModeCode;
     return out;
+  }
+
+  /**
+   * Asks, once per connection, which of the newer settings this unit holds: one read each of
+   * `OPTIONAL_FEATURES`. Only a value in reply counts; a unit that refuses the address or says
+   * nothing lacks the setting, and it is then left alone for the rest of the session.
+   */
+  async probeFeatures() {
+    const session = this.requireSession();
+    const entries = Object.entries(P.OPTIONAL_FEATURES);
+    const { replies } = await session.getMany(entries.map(([, addr]) => addr), { retries: 1 });
+    this.features = Object.fromEntries(entries.map(([name, addr]) => [name, replies.get(addr)?.vector === DMP.GET_REPLY]));
+    return this.features;
   }
 
   async readAll() {
@@ -626,6 +644,29 @@ export class AdtqDevice extends EventEmitter {
     const order = { littleEndian: this.ipLittleEndian };
     const r = await session.set(prop.addr, N.encodeNetwork(prop, value, order));
     return { ...writeResult(r, r.after ? N.decodeNetwork(prop, r.after, order) : null), key: prop.key };
+  }
+
+  /** The preferred ID set remotely on a channel, 0..255. */
+  async setRemotePreferredId(channel, id) {
+    const session = this.requireSession();
+    const n = Number(id);
+    if (!Number.isInteger(n) || n < 0 || n > P.PREFERRED_ID_MAX) throw new RangeError(`the preferred ID must be 0..${P.PREFERRED_ID_MAX}`);
+    const r = await session.set(chanAddr(channel, OBJ.REMOTE_PREFERRED_ID), P.encodeU8(n));
+    return writeResult(r, r.after && r.after.length === 1 ? r.after[0] : null);
+  }
+
+  /** The access mode set remotely on a channel: Priority or Strict. */
+  async setRemoteAccessMode(channel, mode) {
+    const session = this.requireSession();
+    const index = P.ACCESS_MODES.indexOf(mode);
+    if (index < 0) throw new RangeError(`the access mode must be one of ${P.ACCESS_MODES.join(', ')}`);
+    const r = await session.set(chanAddr(channel, OBJ.REMOTE_ACCESS_MODE), P.encodeU8(index));
+    return writeResult(r, r.after && r.after.length === 1 ? P.ACCESS_MODES[r.after[0]] ?? null : null);
+  }
+
+  /** The command-string (TPCI) server, on or off. */
+  setTpciServer(on) {
+    return this.#setDeviceFlag(P.DEV.TPCI_SERVER, on);
   }
 
   setPowerLock(on) {

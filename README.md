@@ -92,6 +92,8 @@ existing device entry and restarts channel recording.
 | Band | `x.shure-adtq.unit.band` | no |
 | RF power table | `x.shure-adtq.unit.rfPower` — "Low (10 mW), Normal (20 mW), High (100 mW)" | no |
 | Identify | `x.shure-adtq.unit.identify` (the unit), `x.shure-adtq.identify` (per channel) | yes (`identify`, `identifyChannel`) |
+| ShowLink preference, per channel (newer firmware) | `x.shure-adtq.showLink` — `preferredId` (0 to 255), `accessMode` (Priority, Strict) | yes (`remotePreferredId`, `remoteAccessMode`) |
+| Command-string (TPCI) server (newer firmware) | `x.shure-adtq.unit.tpciServer` | yes (`tpciServer`) |
 | Control network | `x.shure-adtq.network.control` — mode, address, subnet, gateway, MAC and the static settings | yes (`ipMode`, `staticIpAddress`, `staticSubnetMask`, `staticGateway`) — a change can move the unit to another address and drop the session |
 | Dante ports | `x.shure-adtq.network.dantePrimary` / `.danteSecondary`, the same fields | yes (`dantePrimaryIpMode`, `dantePrimaryStaticIpAddress`, … and the `danteSecondary…` set) |
 | Dante settings | `x.shure-adtq.network.dante` — name, network mode, sample rate, encoding, receive latency, clock leader, flows, lock, domain | yes (`danteDeviceName`, `danteNetworkMode`, `danteSampleRate`, `danteEncoding`, `danteLatency`) |
@@ -138,9 +140,10 @@ is one channel, and carries every setting of the pack in folded sections:
 audio (mode, squelch in FM, volume lock, the volume limiter and its limit,
 which shows while the limiter is on, the audio limiter threshold, gain trim,
 mix balance, load impedance), the EQ (switch, four gains, two mid frequencies and
-Qs, and Reset EQ), RF (antenna, RF pad, encryption), ShowLink (power, and the
-network id in two steps: enter the new id, then apply it, since the pack may
-leave this access point for another network), power (battery type, auto off,
+Qs, and Reset EQ), RF (antenna, RF pad, encryption), ShowLink (power, the network id in two steps: enter the new id, then apply
+it, since the pack may leave this access point for another network; on newer
+firmware the preferred id and access mode, the channel the pack is on, and
+Leave and Re-evaluate, which makes it leave its access point and choose again), power (battery type, auto off,
 power save), display and locks, and the unit (Device ID, cue mode, identify).
 Frequency, volume and volume override are shown but not written: the
 transmitter tunes the pack, and the volume is in someone's ears. Reads go in
@@ -193,6 +196,18 @@ four-second grace period. Other receivers continue to poll independently.
 order the manifest lists them. `meterStyle`, `region` and `labelFrom` are
 ChannelMonitoring 1.1 layout properties. Grouped carriers use ChannelMonitoring
 1.3 with SDK 0.15.0.
+
+### Settings that depend on firmware
+
+Three settings exist only on newer firmware: the per-channel ShowLink preference
+(a preferred ID and an access mode) and the command-string server switch on an
+ADTQ or ADTD, and the preferred ID and access mode on an ADXR. When a unit is
+opened the plugin asks it once whether it holds them. A unit that does gets them
+in its settings dialog; a unit that does not is never asked again for the rest of
+the session, shows no such rows, and works exactly as before.
+
+The audio meters report whatever level the unit gives, down to its floor, and a
+channel with nothing connected reads as silence.
 
 ## Requirements
 

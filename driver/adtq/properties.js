@@ -45,6 +45,9 @@ export const OBJ = Object.freeze({
   TONE_FREQ_HZ: 0x0127, // 2-byte Hz: 400 or 1000
   TONE_LEVEL_DB: 0x0128, // signed byte dB, -128 = Off
   IDENTIFY: 0x0025, // boolean: the channel's identify flash
+  // newer firmware only; see OPTIONAL_FEATURES
+  REMOTE_PREFERRED_ID: 0x4500, // byte 0..255, 255 by default: the preferred ID set remotely, per channel
+  REMOTE_ACCESS_MODE: 0x4501, // byte: 0 Priority, 1 Strict
 });
 
 /** Device-class addresses (0x01…): the unit's own settings. */
@@ -58,6 +61,7 @@ export const DEV = Object.freeze({
   UPTIME: 0x0100002b, // string: "0:07:08"
   BAND: 0x01070003, // string: "K54"
   PANEL_LOCK: 0x010c0010, // byte: 1 locked
+  TPCI_SERVER: 0x01040200, // byte: 1 while the command-string server runs; newer firmware only
   // the RF block. An operational preset is a transmission-mode code: one SET of RF_MODE_CODE
   // changes the preset and the unit restarts to apply it. RF_MODE_LIST is the codes the band
   // offers, in menu order. OP_PRESET is a derived identifier that refuses a SET. RF_POWER_TABLE
@@ -217,6 +221,9 @@ export const CHANNEL_NAME_MAX = 8;
 export const CHANNEL_NAME_FORBIDDEN = /[{}|]/g;
 export const INPUT_SOURCES = Object.freeze(['Rear Panel', 'Dante']);
 export const ANALOG_SENSITIVITIES = Object.freeze(['Aux (+18 dBV FS)', 'Line (+28 dBV FS)']);
+/** The two access modes, by their byte. */
+export const ACCESS_MODES = Object.freeze(['Priority', 'Strict']);
+export const PREFERRED_ID_MAX = 255;
 const byIndex = (list) => (v) => (v && v.length === 1 && v[0] < list.length ? list[v[0]] : null);
 
 export function chanAddr(channel, obj) {
@@ -303,7 +310,20 @@ export const CHANNEL_PROPS = Object.freeze([
   { key: 'inputSource', obj: OBJ.INPUT_SELECT, decode: byIndex(INPUT_SOURCES) },
   { key: 'analogSensitivity', obj: OBJ.ANALOG_SENSITIVITY, decode: byIndex(ANALOG_SENSITIVITIES) },
   { key: 'identify', obj: OBJ.IDENTIFY, decode: (v) => (v.length === 1 ? v[0] === 1 : null) },
+  { key: 'remotePreferredId', obj: OBJ.REMOTE_PREFERRED_ID, decode: (v) => (v.length === 1 ? v[0] : null), feature: 'showLinkPreference' },
+  { key: 'remoteAccessMode', obj: OBJ.REMOTE_ACCESS_MODE, decode: byIndex(ACCESS_MODES), feature: 'showLinkPreference' },
 ]);
+
+/**
+ * Settings that only newer firmware holds, each with the one address that says whether this unit
+ * has it. A unit is asked once per connection; a property whose `feature` it lacks is never
+ * read, shown or written.
+ */
+export const OPTIONAL_FEATURES = Object.freeze({
+  showLinkPreference: ((DEVICE_CLASS << 24) | OBJ.REMOTE_PREFERRED_ID) >>> 0, // channel 1's
+  tpciServer: DEV.TPCI_SERVER,
+});
+export const hasFeature = (prop, features) => !prop.feature || features?.[prop.feature] === true;
 
 const decodeBool = (v) => (v && v.length === 1 ? v[0] === 1 : null);
 const decodeByte = (v) => (v && v.length === 1 ? v[0] : null);
@@ -339,6 +359,7 @@ export const DEVICE_PROPS = Object.freeze([
   { key: 'uptime', addr: DEV.UPTIME, decode: decodeString },
   { key: 'band', addr: DEV.BAND, decode: decodeString, fixed: true },
   { key: 'panelLock', addr: DEV.PANEL_LOCK, decode: decodeBool },
+  { key: 'tpciServer', addr: DEV.TPCI_SERVER, decode: decodeBool, feature: 'tpciServer' },
   { key: 'opPreset', addr: DEV.OP_PRESET, decode: decodeByte },
   { key: 'rfModeCode', addr: DEV.RF_MODE_CODE, decode: decodeByte },
   { key: 'rfModeList', addr: DEV.RF_MODE_LIST, decode: decodeModeList, fixed: true },

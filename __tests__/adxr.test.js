@@ -211,6 +211,16 @@ test('the adapter: one card with meters, battery, ShowLink and every setting; wr
   assert.equal(state[ADXR_UNIT_KEY].networkId, 'BEEF');
   assert.equal(state[ADXR_UNIT_KEY].newNetworkId, '');
   assert.deepEqual(pack.writes.at(-1), { addr: 0x01021026, value: Buffer.from('beef', 'hex') });
+  // newer firmware: the ShowLink channel row, the leave command (an empty SET), and the battery temperature alert
+  const newerIds = opened.properties.map((p) => p.id);
+  assert.ok(newerIds.includes('showLinkChannel') && newerIds.includes('leaveAndReevaluate') && newerIds.includes('preferredId'));
+  assert.equal(opened.properties.find((p) => p.id === 'showLinkChannel').access, 'readOnly');
+  assert.deepEqual([state[ADXR_UNIT_KEY].showLinkChannel, state[ADXR_UNIT_KEY].leaveAndReevaluate], [25, 'Ready']);
+  await adapter.setProperty({ propertyId: 'leaveAndReevaluate', value: 'Leave and re-evaluate' });
+  assert.deepEqual(pack.writes.at(-1), { addr: 0x01021050, value: Buffer.alloc(0) });
+  pack.setRaw(0x010f0025, Buffer.of(1));
+  await waitFor(() => warnings.at(-1)?.some((w) => w.id === 'battery-temperature'), 4000, 'the temperature alert');
+  pack.setRaw(0x010f0025, Buffer.of(0));
   // Reset EQ
   await adapter.setProperty({ propertyId: 'eqLowMidFreq', value: '630 Hz' });
   assert.equal(state[ADXR_UNIT_KEY].eqLowMidFreq, '630 Hz');

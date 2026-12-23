@@ -154,8 +154,8 @@ test('the simulated unit is discovered, then owned and opened by the host', asyn
   assert.equal(device.channelCount, 4);
   assert.deepEqual(
     device.properties.map((p) => p.id),
-    ['channelName', 'frequency', 'txPowerMode', 'mute', 'gain', 'audioMode', 'inputSource', 'analogSensitivity', 'toneLevel', 'toneFrequency', 'identifyChannel',
-      'deviceName', 'operationalPreset', 'rfEncryption', 'fanMode', 'panelLock', 'powerLock', 'identify',
+    ['channelName', 'frequency', 'txPowerMode', 'mute', 'gain', 'audioMode', 'inputSource', 'analogSensitivity', 'toneLevel', 'toneFrequency', 'remotePreferredId', 'remoteAccessMode', 'identifyChannel',
+      'deviceName', 'operationalPreset', 'rfEncryption', 'fanMode', 'panelLock', 'powerLock', 'tpciServer', 'identify',
       'ipMode', 'ipAddress', 'staticIpAddress', 'staticSubnetMask', 'staticGateway', 'applyNetwork',
       'dantePrimaryIpMode', 'dantePrimaryIpAddress', 'dantePrimaryStaticIpAddress', 'dantePrimaryStaticSubnetMask', 'dantePrimaryStaticGateway', 'dantePrimaryApplyNetwork',
       'danteSecondaryIpMode', 'danteSecondaryIpAddress', 'danteSecondaryStaticIpAddress', 'danteSecondaryStaticSubnetMask', 'danteSecondaryStaticGateway', 'danteSecondaryApplyNetwork',
@@ -164,7 +164,7 @@ test('the simulated unit is discovered, then owned and opened by the host', asyn
   assert.equal(device.properties.find((p) => p.id === 'gain').access, 'readWrite');
   // every row has a name and, but for the name and the Identify buttons, a section the dialog knows
   const groups = new Set(device.propertyGroups.map((g) => g.id));
-  assert.deepEqual(device.propertyGroups.map((g) => g.label), ['RF', 'Audio', 'Tone generator', 'Unit', 'Control network', 'Dante primary', 'Dante secondary', 'Dante']);
+  assert.deepEqual(device.propertyGroups.map((g) => g.label), ['RF', 'Audio', 'Tone generator', 'ShowLink', 'Unit', 'Control network', 'Dante primary', 'Dante secondary', 'Dante']);
   for (const p of device.properties) {
     assert.ok(p.label, `${p.id} has a label`);
     if (p.id !== 'channelName' && p.role !== 'identify') assert.ok(groups.has(p.group), `${p.id} is in a section`);

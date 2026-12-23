@@ -13,6 +13,8 @@ import { batteryAlert } from '../adtq/alerts.js';
 export const ADXR_KEY = 'x.shure-adtq.adxr';
 /** The receiver as a whole, where its settings are read: every property by id. */
 export const ADXR_UNIT_KEY = 'x.shure-adtq.adxrUnit';
+/** newer firmware: the receiver leaves its access point and chooses again */
+export const LEAVE = Object.freeze({ ready: 'Ready', go: 'Leave and re-evaluate' });
 export const RESET_EQ = Object.freeze({ ready: 'Ready', go: 'Reset all EQ bands' });
 export const APPLY_ID = Object.freeze({ ready: 'Ready', go: 'Apply ID (the receiver may disconnect)', cancel: 'Cancel' });
 const BATTERY_BARS = 5;
@@ -27,7 +29,7 @@ const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
  * dialog shows. A pack is one channel, so every property is device-scoped and the dialog is one
  * tab: the host's own name command still arrives by property id, whatever the scope.
  */
-export function adxrProperties() {
+export function adxrProperties(lacking = new Set()) {
   const unit = (prop, extra = {}) => ({
     id: prop.id,
     scope: 'device',
@@ -38,7 +40,7 @@ export function adxrProperties() {
     ...(prop.group ? { group: prop.group } : {}),
     ...extra,
   });
-  const settings = ADXR_PROPS.filter((p) => p.write && !['flash', 'deviceId', 'channelName', 'networkId'].includes(p.id)).map((p) =>
+  const settings = ADXR_PROPS.filter((p) => p.write && !lacking.has(p.id) && !['flash', 'deviceId', 'channelName', 'networkId'].includes(p.id)).map((p) =>
     unit(p, p.fmOnly ? { visibleWhen: { property: 'transMode', in: ['FM'] } } : p.onlyWhen ? { visibleWhen: p.onlyWhen } : {})
   );
   return [
@@ -48,6 +50,9 @@ export function adxrProperties() {
     unit(ADXR_BY_ID.get('transMode'), { group: 'rf' }),
     unit(ADXR_BY_ID.get('band'), { group: 'rf' }),
     ...settings,
+    // newer firmware: the ShowLink channel the receiver is on, and the leave command that came with the preferred id
+    ...(lacking.has('showLinkChannel') ? [] : [unit(ADXR_BY_ID.get('showLinkChannel'), { group: 'showlink' })]),
+    ...(lacking.has('preferredId') ? [] : [{ id: 'leaveAndReevaluate', scope: 'device', access: 'readWrite', stateBinding: { key: ADXR_UNIT_KEY, path: ['leaveAndReevaluate'] }, value: { type: 'enum', options: Object.values(LEAVE) }, label: 'Leave and Re-evaluate', group: 'showlink' }]),
     { id: 'resetEq', scope: 'device', access: 'readWrite', stateBinding: { key: ADXR_UNIT_KEY, path: ['resetEq'] }, value: { type: 'enum', options: [RESET_EQ.ready, RESET_EQ.go] }, label: 'Reset EQ', group: 'eq' },
     // the network id is written in two steps: the receiver may leave this access point for another network
     unit({ ...ADXR_BY_ID.get('networkId'), write: false }, { label: 'ShowLink Network ID (Current)' }),
@@ -159,7 +164,7 @@ export class AdxrMonitoringAdapter {
     this.meterTimer.unref?.();
     return {
       channelCount: 1,
-      properties: adxrProperties(),
+      properties: adxrProperties(this.unit.lacking),
       propertyGroups: ADXR_GROUPS.map((g) => ({ ...g })),
       identity: { model: this.identity.model ?? 'ADXR', serial: this.identity.serial ?? undefined, firmware: null },
     };
@@ -257,6 +262,7 @@ export class AdxrMonitoringAdapter {
     }
     if (s.encryptionError === true) warnings.push({ id: 'encryption-error', severity: 'warning', message: 'The pack reports an encryption mismatch with its transmitter. Sync the pack again.' });
     if (s.codecError === true) warnings.push({ id: 'codec-error', severity: 'warning', message: "The pack's audio codec does not match its transmitter's; one of them needs a firmware update." });
+    if (s.batteryHighTemp === true) warnings.push({ id: 'battery-temperature', severity: 'warning', message: "The pack reports its battery's temperature is high." });
     const key = JSON.stringify(warnings);
     if (key !== this.lastWarnings) {
       this.lastWarnings = key;
@@ -310,7 +316,7 @@ export class AdxrMonitoringAdapter {
     };
     for (const k of Object.keys(card)) if (card[k] === null || card[k] === undefined) delete card[k];
     emit(ADXR_KEY, { channels: { 1: card } });
-    const unit = { ...s, channelName: s.channelName || name, resetEq: RESET_EQ.ready, newNetworkId: this.pendingNetworkId ?? '', applyNetworkId: APPLY_ID.ready };
+    const unit = { ...s, channelName: s.channelName || name, resetEq: RESET_EQ.ready, newNetworkId: this.pendingNetworkId ?? '', applyNetworkId: APPLY_ID.ready, leaveAndReevaluate: LEAVE.ready };
     for (const k of Object.keys(unit)) if (unit[k] === null || unit[k] === undefined) delete unit[k];
     emit(ADXR_UNIT_KEY, unit);
   }
@@ -328,6 +334,16 @@ export class AdxrMonitoringAdapter {
         if (r.value !== null) this.state[r.id] = r.value;
         if (r.refused || !r.ok) this.log('warn', `reset EQ: the receiver did not take ${r.id}${r.refused ? ` (SET_FAIL ${r.refused})` : ''}`);
       }
+      this.emitAll();
+      return;
+    }
+    if (propertyId === 'leaveAndReevaluate') {
+      if (value === LEAVE.ready) return;
+      if (value !== LEAVE.go) throw bad(Object.values(LEAVE).join(', '));
+      if (unit.lacking.has('preferredId')) throw new HttpError(400, 'unknown_property', `No setting ${propertyId} on this ADXR`);
+      this.log('warn', `${this.host}: the receiver is told to leave its access point and choose again; this session may drop`);
+      const r = await unit.pulse('leaveAndReevaluate');
+      if (r.refused) this.log('warn', `${propertyId}: the receiver refused the command (SET_FAIL ${r.refused})`);
       this.emitAll();
       return;
     }
@@ -352,7 +368,7 @@ export class AdxrMonitoringAdapter {
       this.log('warn', `${this.host}: ShowLink network ID written; the receiver may now move to another access point and this session drop`);
     } else {
       const prop = ADXR_BY_ID.get(propertyId);
-      if (!prop?.write || propertyId === 'networkId') throw new HttpError(400, 'unknown_property', `No setting ${propertyId} on the ADXR`);
+      if (!prop?.write || propertyId === 'networkId' || unit.lacking.has(propertyId)) throw new HttpError(400, 'unknown_property', `No setting ${propertyId} on the ADXR`);
       const reason = valueError(prop, value);
       if (reason) throw bad(reason);
       result = await unit.write(propertyId, value);

@@ -69,6 +69,8 @@ export const INPUT_KEY = 'x.shure-adtq.input';
 export const TONE_KEY = 'x.shure-adtq.tone';
 /** Per channel: true while that channel's identify flash is on. */
 export const IDENTIFY_KEY = 'x.shure-adtq.identify';
+// { channels: { n: { preferredId, accessMode } } }: only from a unit whose firmware holds them
+export const SHOWLINK_KEY = 'x.shure-adtq.showLink';
 export const NETWORK_KEY = N.NETWORK_KEY;
 // the network block changes rarely and the unit pushes its changes: re-read it only every so
 // many settings refreshes (a minute at the default interval)
@@ -76,7 +78,7 @@ const NETWORK_REFRESH_EVERY = 12;
 export const FAN_MODES = Object.freeze(['Automatic', 'Always on']);
 const fanModeOf = (alwaysOn) => (alwaysOn == null ? undefined : alwaysOn ? FAN_MODES[1] : FAN_MODES[0]);
 /** The settings that live on the unit rather than on a channel. */
-const DEVICE_PROPERTIES = new Set(['deviceName', 'fanMode', 'powerLock', 'panelLock', 'operationalPreset', 'rfEncryption', 'identify', ...N.NETWORK_PROP_BY_ID.keys()]);
+const DEVICE_PROPERTIES = new Set(['deviceName', 'fanMode', 'powerLock', 'panelLock', 'tpciServer', 'operationalPreset', 'rfEncryption', 'identify', ...N.NETWORK_PROP_BY_ID.keys()]);
 export const NET_ID_PREFIX = 'net:';
 export const SIM_DEVICE_ID = 'sim:adtq';
 export const SIM_AD8C_ID = 'sim:ad8c';
@@ -411,11 +413,12 @@ const PROPERTY_GROUPS = Object.freeze([
   { id: 'rf', label: 'RF' },
   { id: 'audio', label: 'Audio' },
   { id: 'tone', label: 'Tone generator', collapsed: true },
+  { id: 'showLink', label: 'ShowLink', collapsed: true },
   { id: 'unit', label: 'Unit' },
   ...N.NETWORK_GROUPS,
 ]);
 
-const propertyDescriptors = (model, modeList, band) => {
+const propertyDescriptors = (model, modeList, band, features = {}) => {
   // the band's span; holes and wideband limits are checked when a frequency is set
   const range = P.bandRangeKhz(band) ?? [FREQ_MIN_KHZ, FREQ_MAX_KHZ];
   const channel = (id, label, group, value, extra = {}) => ({
@@ -448,6 +451,11 @@ const propertyDescriptors = (model, modeList, band) => {
     channel('analogSensitivity', 'Analog sensitivity', 'audio', { type: 'enum', options: [...P.ANALOG_SENSITIVITIES] }, { stateBinding: { key: INPUT_KEY, path: ['sensitivity'] } }),
     channel('toneLevel', 'Tone level', 'tone', { type: 'enum', options: ['Off', ...P.TONE_LEVELS_DB], unit: 'dB' }, { stateBinding: { key: TONE_KEY, path: ['level'] } }),
     channel('toneFrequency', 'Tone frequency', 'tone', { type: 'enum', options: [...P.TONE_FREQUENCIES_HZ], unit: 'Hz' }, { stateBinding: { key: TONE_KEY, path: ['frequency'] } }),
+    // newer firmware only: left out for a unit that does not hold them
+    ...(features.showLinkPreference ? [
+      channel('remotePreferredId', 'Remote preferred ID', 'showLink', { type: 'number', min: 0, max: P.PREFERRED_ID_MAX, step: 1 }, { stateBinding: { key: SHOWLINK_KEY, path: ['preferredId'] } }),
+      channel('remoteAccessMode', 'Remote access mode', 'showLink', { type: 'enum', options: [...P.ACCESS_MODES] }, { stateBinding: { key: SHOWLINK_KEY, path: ['accessMode'] } }),
+    ] : []),
     // identify: one channel flashes on the front panel; shown as the dialog's Identify button
     channel('identifyChannel', 'Identify', null, { type: 'boolean' }, { stateBinding: { key: IDENTIFY_KEY }, role: 'identify' }),
     // the unit's own settings
@@ -460,6 +468,7 @@ const propertyDescriptors = (model, modeList, band) => {
     unit('fanMode', 'Fan', ['fanMode'], { type: 'enum', options: [...FAN_MODES] }),
     unit('panelLock', 'Panel lock', ['panelLock'], { type: 'boolean' }),
     unit('powerLock', 'Power lock', ['powerLock'], { type: 'boolean' }),
+    ...(features.tpciServer ? [unit('tpciServer', 'Command strings (TPCI) server', ['tpciServer'], { type: 'boolean' })] : []),
     { id: 'identify', scope: 'device', access: 'readWrite', stateBinding: { key: UNIT_KEY, path: ['identify'] }, value: { type: 'boolean' }, label: 'Identify', role: 'identify' },
     // the network side: the control port, both Dante ports and the Dante device settings
     ...N.networkPropertyDescriptors(N.NETWORK_PROPS, NETWORK_KEY),
@@ -590,6 +599,10 @@ class AdtqMonitoringAdapter {
     }
     this.onState?.('deviceName', this.identity.label ?? this.identity.model ?? 'ADTQ');
     this.onState?.('connection', { connected: true, since: new Date().toISOString() });
+    // before the first refresh: the newer settings are read only from a unit that holds them
+    const features = await unit.probeFeatures();
+    const held = Object.keys(features).filter((k) => features[k]);
+    this.log('info', `${this.host}: ${held.length ? `newer settings held: ${held.join(', ')}` : 'none of the newer settings (ShowLink preference, TPCI switch) on this firmware'}`);
     unit.subscribeMeters();
     await this.refresh({ initial: true });
     if (this.openError) throw this.openError;
@@ -601,8 +614,9 @@ class AdtqMonitoringAdapter {
     this.meterTimer.unref?.();
     return {
       channelCount: this.channels,
-      properties: propertyDescriptors(this.identity.model, this.state.device.rfModeList, this.unit?.band),
-      propertyGroups: PROPERTY_GROUPS.map((g) => ({ ...g })),
+      properties: propertyDescriptors(this.identity.model, this.state.device.rfModeList, this.unit?.band, this.unit?.features),
+      // the ShowLink section only where it has something in it
+      propertyGroups: PROPERTY_GROUPS.filter((g) => g.id !== 'showLink' || this.unit?.features?.showLinkPreference).map((g) => ({ ...g })),
       identity: { model: this.identity.model ?? 'ADTQ', firmware: null },
     };
   }
@@ -858,6 +872,7 @@ class AdtqMonitoringAdapter {
     emit(INPUT_KEY, this.channelMap((ch) => (ch.inputSource == null && ch.analogSensitivity == null ? undefined : { source: ch.inputSource ?? undefined, sensitivity: ch.analogSensitivity ?? undefined })));
     emit(TONE_KEY, this.channelMap((ch) => (ch.toneLevelDb == null && ch.toneFreqHz == null ? undefined : { level: P.toneLevelLabel(ch.toneLevelDb) ?? undefined, frequency: ch.toneFreqHz ?? undefined })));
     emit(IDENTIFY_KEY, this.channelMap((ch) => ch.identify));
+    if (this.unit?.features?.showLinkPreference) emit(SHOWLINK_KEY, this.channelMap((ch) => (ch.remotePreferredId == null && ch.remoteAccessMode == null ? undefined : { preferredId: ch.remotePreferredId ?? undefined, accessMode: ch.remoteAccessMode ?? undefined })));
     const dev = this.state.device;
     const network = N.networkState(dev);
     if (network) emit(NETWORK_KEY, this.networkEdits.decorate(network));
@@ -866,6 +881,7 @@ class AdtqMonitoringAdapter {
       emit(UNIT_KEY, {
         model: dev.model, serial: dev.serial, band: dev.band, uptime: dev.uptime, deviceId: dev.name,
         fanMode: fanModeOf(dev.fanAlwaysOn), powerLock: dev.powerLock, panelLock: dev.panelLock, identify: dev.identify ?? undefined,
+        tpciServer: dev.tpciServer ?? undefined,
         operationalPreset: P.presetName(dev.model, dev.rfModeList, dev.rfModeCode) ?? undefined,
         rfPower: dev.rfPowerTable && dev.rfModeCode != null ? dev.rfPowerTable[String(dev.rfModeCode)] : undefined,
       });
@@ -878,7 +894,7 @@ class AdtqMonitoringAdapter {
     const unit = this.unit;
     if (!unit?.connected)
       throw new HttpError(503, 'device_unavailable', `no live session with the ADTQ at ${this.host}`);
-    const perChannel = ['mute', 'txPowerMode', 'audioMode', 'frequency', 'channelName', 'toneLevel', 'toneFrequency', 'gain', 'inputSource', 'analogSensitivity'];
+    const perChannel = ['mute', 'txPowerMode', 'audioMode', 'frequency', 'channelName', 'toneLevel', 'toneFrequency', 'gain', 'inputSource', 'analogSensitivity', 'remotePreferredId', 'remoteAccessMode'];
     if (perChannel.includes(propertyId)) {
       if (!Number.isInteger(channelIndex) || channelIndex < 1 || channelIndex > this.channels) {
         throw new HttpError(400, 'unknown_channel', `${propertyId} is per channel; channelIndex must be 1..${this.channels}`);
@@ -980,6 +996,24 @@ class AdtqMonitoringAdapter {
         if (!isNum(value) || value < P.GAIN_MIN_DB || value > P.GAIN_MAX_DB) throw badValue(propertyId, `${P.GAIN_MIN_DB}..${P.GAIN_MAX_DB} dB`);
         result = await unit.setGainDb(channelIndex, value);
         key = 'gainDb';
+        break;
+      case 'remotePreferredId':
+      case 'remoteAccessMode':
+        if (!unit.features?.showLinkPreference) throw new HttpError(400, 'unknown_property', `this unit's firmware has no ${propertyId}`);
+        if (propertyId === 'remotePreferredId') {
+          if (!Number.isInteger(value) || value < 0 || value > P.PREFERRED_ID_MAX) throw badValue(propertyId, `a whole number 0..${P.PREFERRED_ID_MAX}`);
+          result = await unit.setRemotePreferredId(channelIndex, value);
+        } else {
+          if (!P.ACCESS_MODES.includes(value)) throw badValue(propertyId, `one of ${P.ACCESS_MODES.join(', ')}`);
+          result = await unit.setRemoteAccessMode(channelIndex, value);
+        }
+        key = propertyId;
+        break;
+      case 'tpciServer':
+        if (!unit.features?.tpciServer) throw new HttpError(400, 'unknown_property', `this unit's firmware has no ${propertyId}`);
+        if (typeof value !== 'boolean') throw badValue(propertyId, 'true or false');
+        result = await unit.setTpciServer(value);
+        key = 'tpciServer';
         break;
       case 'rfEncryption':
         if (typeof value !== 'boolean') throw badValue(propertyId, 'true or false');

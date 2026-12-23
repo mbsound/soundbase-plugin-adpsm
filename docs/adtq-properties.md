@@ -271,6 +271,11 @@ channel, so its channel properties are at their base addresses.
 | `0x0102010d` | ShowLink power | 0 normal, 2 high | yes |
 | `0x01020110`, `0x01020111` | ShowLink quality 0–255, bars 0–5 | | no |
 | `0x01021026` | ShowLink network id | u16, shown as four hex digits | yes, in two steps |
+| `0x01021041` | preferred id (newer firmware) | u8, 255 none | yes |
+| `0x01021042` | preferred access mode (newer firmware) | 0 priority, 1 strict | yes |
+| `0x01021050` | leave and re-evaluate (newer firmware) | an empty SET; the receiver leaves its access point and chooses again | yes, as a command |
+| `0x01020109` | ShowLink channel (newer firmware) | 11–26, 0 none | no |
+| `0x010f0025` | battery temperature alert (newer firmware) | bool; raised as an alert | no |
 | `0x01030301`, `0x01030302` | access point id, through an access point | 16 bytes, bool | no |
 | `0x02000001` | channel name | string, 0–31 | yes |
 | `0x02000110` | squelch (FM) | 0 high, 1 mid, 2 low, 3 very low, 4 pilot only, 5 no squelch | yes |

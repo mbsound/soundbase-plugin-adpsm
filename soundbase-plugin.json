@@ -2135,6 +2135,11 @@
       "op": "merge"
     },
     {
+      "key": "x.shure-adtq.showLink",
+      "scope": "channel",
+      "op": "merge"
+    },
+    {
       "key": "x.shure-adtq.network",
       "scope": "device",
       "op": "replace"

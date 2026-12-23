@@ -204,7 +204,7 @@ function networkDefaults(host, littleEndian) {
 }
 
 export class FakeAdtq extends EventEmitter {
-  constructor({ cid = FAKE_CID, fctn = 'ADTQ', uacn = 'ADTQ G57 NACLOCK', host = '127.0.0.1', ipLittleEndian = false, dcid, log = noop } = {}) {
+  constructor({ cid = FAKE_CID, fctn = 'ADTQ', uacn = 'ADTQ G57 NACLOCK', host = '127.0.0.1', ipLittleEndian = false, dcid, newerSettings = true, log = noop } = {}) {
     super();
     this.cid = Buffer.from(cid);
     this.fctn = fctn;
@@ -217,6 +217,15 @@ export class FakeAdtq extends EventEmitter {
     this.combiner = String(fctn).toUpperCase() === AD8C_MODEL;
     this.dcid = dcid ?? (this.combiner ? [...AD8C_DEVICE_CLASSES][0] : undefined);
     this.props = this.combiner ? combinerProperties() : defaultProperties(this.channels, fctn);
+    // newer firmware holds a per-channel ShowLink preference and the command-string server
+    // switch; `newerSettings: false` is the older firmware, which refuses those addresses
+    if (!this.combiner && newerSettings) {
+      this.props.set(DEV.TPCI_SERVER, Buffer.from([1]));
+      for (let ch = 1; ch <= this.channels; ch += 1) {
+        this.props.set(chanAddr(ch, OBJ.REMOTE_PREFERRED_ID), Buffer.from([255]));
+        this.props.set(chanAddr(ch, OBJ.REMOTE_ACCESS_MODE), Buffer.from([0]));
+      }
+    }
     // which end of a 4-byte IP address comes first on the wire
     this.ipLittleEndian = ipLittleEndian;
     for (const [addr, value] of networkDefaults(host, ipLittleEndian)) this.props.set(addr, value);
@@ -422,7 +431,17 @@ export class FakeAdtq extends EventEmitter {
     const split = splitAddr(addr);
     if (!split) return this.#applyDeviceSet(addr >>> 0, value);
     const { obj } = split;
+    // a setting this firmware lacks is refused, as any unknown address is
+    if ((obj === OBJ.REMOTE_PREFERRED_ID || obj === OBJ.REMOTE_ACCESS_MODE) && !this.props.has(addr >>> 0)) return { fail: 0x02 };
     switch (obj) {
+      case OBJ.REMOTE_PREFERRED_ID:
+        if (value.length !== 1) return false;
+        this.props.set(addr >>> 0, Buffer.from(value));
+        return true;
+      case OBJ.REMOTE_ACCESS_MODE:
+        if (value.length !== 1 || value[0] > 1) return false;
+        this.props.set(addr >>> 0, Buffer.from(value));
+        return true;
       case OBJ.AUDIO_GAIN_DB: {
         // SET_FAIL 0x05 outside -20..+16 dB
         if (value.length !== 1) return false;
@@ -515,6 +534,11 @@ export class FakeAdtq extends EventEmitter {
       return true;
     }
     switch (addr) {
+      case DEV.TPCI_SERVER:
+        if (!this.props.has(addr)) return { fail: 0x02 };
+        if (value.length !== 1 || value[0] > 1) return false;
+        this.props.set(addr, Buffer.from(value));
+        return true;
       case DEV.NAME: {
         const s = decodeString(value);
         if (s === null || !DEVICE_NAME_PATTERN.test(s)) return false;

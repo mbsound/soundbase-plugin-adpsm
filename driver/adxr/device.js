@@ -9,6 +9,7 @@ import {
   ADXR_BY_ADDR,
   ADXR_BY_ID,
   ADXR_METER_IDS,
+  ADXR_NEWER_IDS,
   ADXR_PROPS,
   EQ_DEFAULTS,
   decodeValue,
@@ -40,6 +41,8 @@ export class AdxrDevice extends EventEmitter {
     this.log = log;
     this.session = null;
     this.closed = false;
+    // the newer settings this receiver's firmware lacks: never read, shown or written
+    this.lacking = new Set(ADXR_NEWER_IDS);
   }
 
   get connected() {
@@ -78,6 +81,10 @@ export class AdxrDevice extends EventEmitter {
       receiverRegistry.release(this.id, this);
       throw err;
     }
+    // one read of each newer setting: only a value in reply means the receiver holds it
+    this.lacking = new Set();
+    const newer = await this.read(ADXR_NEWER_IDS);
+    this.lacking = new Set(ADXR_NEWER_IDS.filter((id) => newer.values[id] === null));
     const { values } = await this.read(['model', 'serial', 'deviceId', 'band', 'transMode']);
     return {
       model: values.model ?? 'ADXR',
@@ -99,7 +106,7 @@ export class AdxrDevice extends EventEmitter {
    */
   async read(ids, { concurrency = 3, retries = 1, timeoutMs } = {}) {
     const session = this.requireSession();
-    const props = ids.map((id) => ADXR_BY_ID.get(id)).filter(Boolean);
+    const props = ids.filter((id) => !this.lacking.has(id)).map((id) => ADXR_BY_ID.get(id)).filter(Boolean);
     const { replies, unanswered } = await session.getMany(props.map((p) => p.addr), { concurrency, retries, timeoutMs });
     const values = {};
     for (const p of props) {
@@ -123,11 +130,23 @@ export class AdxrDevice extends EventEmitter {
    */
   async write(id, value) {
     const prop = ADXR_BY_ID.get(id);
-    if (!prop?.write) throw new RangeError(`${id} is not a setting of the receiver`);
+    if (!prop?.write || this.lacking.has(id)) throw new RangeError(`${id} is not a setting of the receiver`);
     const session = this.requireSession();
     const r = await session.set(prop.addr, encodeValue(prop, value));
     const after = r.after ? decodeValue(prop, r.after) : null;
     const out = { ok: r.ok, value: after, id };
+    if (r.refused !== null && r.refused !== undefined) out.refused = DMP_FAIL_REASON[r.refused] ?? `code ${r.refused}`;
+    return out;
+  }
+
+  /** An action: an empty SET with nothing to read back. The newer ones came with the preferred id. */
+  async pulse(id) {
+    const prop = ADXR_BY_ID.get(id);
+    if (prop?.type !== 'action') throw new RangeError(`${id} is not an action of the receiver`);
+    if (prop.newer && this.lacking.has('preferredId')) throw new RangeError(`${id} is not an action of this receiver`);
+    const session = this.requireSession();
+    const r = await session.set(prop.addr, Buffer.alloc(0));
+    const out = { ok: r.ok, id };
     if (r.refused !== null && r.refused !== undefined) out.refused = DMP_FAIL_REASON[r.refused] ?? `code ${r.refused}`;
     return out;
   }
