@@ -11,7 +11,7 @@ import { ADXR_NEWER_IDS, adxrDefaults } from '../driver/adxr/properties.js';
 import { FakeAdtq } from '../driver/fake/fake-adtq.js';
 import { FakeGateway, FakePlainDevice } from '../driver/fake/fake-plain-device.js';
 import { receiverRegistry } from '../driver/adtq/receiver-registry.js';
-import { DEV, OBJ, OPTIONAL_FEATURES, chanAddr } from '../driver/adtq/properties.js';
+import { ACCESS_MODE_LABELS, DEV, OBJ, OPTIONAL_FEATURES, chanAddr } from '../driver/adtq/properties.js';
 import { PRODUCT, PRODUCT_ADXR, SHOWLINK_KEY, SIM_DEVICE_ID, UNIT_KEY, createMonitoringAdapter, getSimulator, shutdownDiscovery } from '../adapter.js';
 
 const FAST = { advertGapMs: 5, joinDelayMs: 50, writeGateMs: 50, connectTimeoutMs: 5000, requestTimeoutMs: 150 };
@@ -95,7 +95,7 @@ test('the dialog offers the newer settings only on a unit that holds them', asyn
   assert.deepEqual(byId.get('remotePreferredId').value, { type: 'enum', options: [255, ...Array.from({ length: 255 }, (_, i) => i)], labels: { 255: 'Open' } });
   assert.equal(byId.get('remotePreferredId').scope, 'channel');
   assert.deepEqual(byId.get('remotePreferredId').stateBinding, { key: SHOWLINK_KEY, path: ['preferredId'] });
-  assert.deepEqual(byId.get('remoteAccessMode').value, { type: 'enum', options: ['Priority', 'Strict'] });
+  assert.deepEqual(byId.get('remoteAccessMode').value, { type: 'enum', options: ['Priority', 'Strict'], labels: { ...ACCESS_MODE_LABELS } });
   assert.equal(byId.get('remoteAccessMode').group, 'showLink');
   assert.deepEqual([byId.get('remotePreferredId').label, byId.get('remoteAccessMode').label], ['Preferred access point ID', 'Preferred access point mode']);
   for (const id of ['remotePreferredId', 'remoteAccessMode']) assert.deepEqual(byId.get(id).effects, ['communicationRestart'], 'the packs leave ShowLink briefly: confirmed');
@@ -164,7 +164,7 @@ test('an ADXR on newer firmware: the preferred ID and access mode are settings',
   assert.equal(byId.get('preferredId').group, 'showlink');
   assert.deepEqual([byId.get('preferredId').label, byId.get('preferredAccessMode').label], ['Preferred Access Point ID', 'Preferred Access Point Mode']);
   for (const id of ['preferredId', 'preferredAccessMode']) assert.deepEqual(byId.get(id).effects, ['communicationRestart']);
-  assert.deepEqual(byId.get('preferredAccessMode').value, { type: 'enum', options: ['Priority', 'Strict'] });
+  assert.deepEqual(byId.get('preferredAccessMode').value, { type: 'enum', options: ['Priority', 'Strict'], labels: { ...ACCESS_MODE_LABELS } });
   assert.equal(state[ADXR_UNIT_KEY].preferredId, 255);
   assert.equal(state[ADXR_UNIT_KEY].preferredAccessMode, 'Priority');
   await adapter.setProperty({ propertyId: 'preferredId', value: 4 });

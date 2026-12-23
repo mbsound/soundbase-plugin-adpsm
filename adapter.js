@@ -456,7 +456,7 @@ const propertyDescriptors = (model, modeList, band, features = {}) => {
       // which access points the channel's linked packs use: any (Open) or those with this ID, first
       // (Priority) or only (Strict). The packs leave ShowLink briefly to apply a change, so it is confirmed.
       channel('remotePreferredId', 'Preferred access point ID', 'showLink', P.preferredIdValue(), { stateBinding: { key: SHOWLINK_KEY, path: ['preferredId'] }, effects: ['communicationRestart'] }),
-      channel('remoteAccessMode', 'Preferred access point mode', 'showLink', { type: 'enum', options: [...P.ACCESS_MODES] }, { stateBinding: { key: SHOWLINK_KEY, path: ['accessMode'] }, effects: ['communicationRestart'] }),
+      channel('remoteAccessMode', 'Preferred access point mode', 'showLink', P.accessModeValue(), { stateBinding: { key: SHOWLINK_KEY, path: ['accessMode'] }, effects: ['communicationRestart'] }),
     ] : []),
     // identify: one channel flashes on the front panel; shown as the dialog's Identify button
     channel('identifyChannel', 'Identify', null, { type: 'boolean' }, { stateBinding: { key: IDENTIFY_KEY }, role: 'identify' }),

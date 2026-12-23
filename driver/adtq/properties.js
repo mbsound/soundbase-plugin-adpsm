@@ -223,6 +223,13 @@ export const INPUT_SOURCES = Object.freeze(['Rear Panel', 'Dante']);
 export const ANALOG_SENSITIVITIES = Object.freeze(['Aux (+18 dBV FS)', 'Line (+28 dBV FS)']);
 /** The two access modes, by their byte. */
 export const ACCESS_MODES = Object.freeze(['Priority', 'Strict']);
+/** The two modes with what each means, as the dropdown words them. */
+export const ACCESS_MODE_LABELS = Object.freeze({
+  Priority: 'Priority — Linked portables prioritize connection to Access Points with matching ID',
+  Strict: 'Strict — Linked portables only connect to Access Points with matching ID',
+});
+export const accessModeValue = () => ({ type: 'enum', options: [...ACCESS_MODES], labels: { ...ACCESS_MODE_LABELS } });
+
 export const PREFERRED_ID_MAX = 255;
 /**
  * The preferred access point ID as the dialog offers it: Open (any access point; 255 on the wire)

@@ -215,6 +215,7 @@ test('the adapter: one card with meters, battery, ShowLink and every setting; wr
   const newerIds = opened.properties.map((p) => p.id);
   assert.ok(newerIds.includes('showLinkChannel') && newerIds.includes('leaveAndReevaluate') && newerIds.includes('preferredId'));
   assert.equal(opened.properties.find((p) => p.id === 'showLinkChannel').access, 'readOnly');
+  assert.deepEqual(opened.properties.find((p) => p.id === 'preferredAccessMode').value.labels, { Priority: 'Priority — Linked portables prioritize connection to Access Points with matching ID', Strict: 'Strict — Linked portables only connect to Access Points with matching ID' });
   assert.deepEqual([state[ADXR_UNIT_KEY].showLinkChannel, state[ADXR_UNIT_KEY].leaveAndReevaluate], [25, 'Ready']);
   await adapter.setProperty({ propertyId: 'leaveAndReevaluate', value: 'Leave and re-evaluate' });
   assert.deepEqual(pack.writes.at(-1), { addr: 0x01021050, value: Buffer.alloc(0) });
